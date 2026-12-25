@@ -1,0 +1,214 @@
+import AppKit
+import AVFoundation
+
+struct Voice: Decodable, Identifiable, Hashable {
+    let id: String
+    let description: String
+}
+
+/// Giọng đọc của từng profile, dùng chung file `giong.json` với hook doc-tra-loi.
+@MainActor
+final class VoiceStore: NSObject, ObservableObject {
+    static let shared = VoiceStore()
+
+    enum Preview: Equatable {
+        case loading(String), playing(String)
+    }
+
+    @Published private(set) var available: [Voice] = []
+    @Published private(set) var assigned: [String: String] = [:]
+    @Published private(set) var isReadingEnabled = false
+    @Published private(set) var isServerOnline = false
+    @Published private(set) var preview: Preview?
+    @Published private(set) var readingError: String?
+
+    var canChooseVoice: Bool { isReadingEnabled && isServerOnline }
+
+    // Phải khớp với DEFAULT_PROFILE, INSTANCE và SERVER trong doc.py.
+    private static let defaultKey = "mặc định"
+    private static let instancePattern = #"/\.claude-instances/([^/]+)/"#
+    private static let server = URL(string: "http://127.0.0.1:8765")!
+
+    private let file = ReplyReaderHook.folder.appendingPathComponent("giong.json")
+    private var observer: NSObjectProtocol?
+    private var timer: Timer?
+    private var previewTask: Task<Void, Never>?
+    private var player: AVAudioPlayer?
+
+    private override init() {
+        super.init()
+        observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isReadingEnabled else { return }
+                Task { await self.loadVoices() }
+            }
+        }
+        refresh()
+    }
+
+    var defaultVoice: String? { assigned[Self.defaultKey] }
+
+    /// nil khi hook không phân biệt được profile này với Default (thư mục nằm ngoài ~/.claude-instances).
+    func key(for p: Profile) -> String? {
+        if p.isDefault { return Self.defaultKey }
+        let dir = p.dataDir + "/"
+        guard let regex = try? NSRegularExpression(pattern: Self.instancePattern),
+              let match = regex.firstMatch(in: dir, range: NSRange(dir.startIndex..., in: dir)),
+              let range = Range(match.range(at: 1), in: dir) else { return nil }
+        return String(dir[range])
+    }
+
+    // MARK: Bật/tắt đọc phản hồi
+
+    func setReadingEnabled(_ enabled: Bool) {
+        do {
+            if enabled {
+                try ReplyReaderHook.enable()
+            } else {
+                try ReplyReaderHook.disable()
+                stopPreview()
+            }
+            readingError = nil
+        } catch {
+            NSLog("Reply reader hook: %@", String(describing: error))
+            readingError = describe(error)
+        }
+        refresh(keepingError: true)
+    }
+
+    private func describe(_ error: Error) -> String {
+        switch error {
+        case ReplyReaderHook.Failure.scriptMissing: tr(.errReadScriptMissing)
+        case ReplyReaderHook.Failure.settingsUnreadable: tr(.errReadSettings)
+        default: error.localizedDescription
+        }
+    }
+
+    func refresh(keepingError: Bool = false) {
+        do {
+            isReadingEnabled = try ReplyReaderHook.isEnabled()
+            if !keepingError { readingError = nil }
+        } catch {
+            NSLog("Reply reader hook: %@", String(describing: error))
+            isReadingEnabled = false
+            readingError = describe(error)
+        }
+        guard isReadingEnabled else { return }
+        do {
+            assigned = try readFile()
+        } catch {
+            report(error, as: .errVoiceFile)
+        }
+        Task { await loadVoices() }
+    }
+
+    // MARK: Giọng của từng profile
+
+    /// `voice` nil: bỏ giọng riêng, hook sẽ dùng giọng của Default.
+    func assign(_ voice: String?, to key: String) {
+        do {
+            var voices = try readFile()
+            voices[key] = voice
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            try encoder.encode(voices).write(to: file, options: .atomic)
+            assigned = voices
+        } catch {
+            report(error, as: .errVoiceFile)
+        }
+    }
+
+    private func readFile() throws -> [String: String] {
+        guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
+        return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))
+    }
+
+    private func report(_ error: Error, as key: L) {
+        NSLog("%@: %@", key.rawValue, String(describing: error))
+        ProfileStore.shared.status = StatusMessage(key: key, args: [error.localizedDescription], isError: true)
+    }
+
+    private func loadVoices() async {
+        struct Health: Decodable { let ok: Bool; let voices: [Voice] }
+        do {
+            let request = URLRequest(url: Self.server.appendingPathComponent("health"),
+                                     cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let health = try JSONDecoder().decode(Health.self, from: data)
+            if available != health.voices { available = health.voices }
+            setServerOnline(health.ok && !health.voices.isEmpty)
+        } catch {
+            if isServerOnline { NSLog("Voice server: %@", String(describing: error)) }
+            setServerOnline(false)
+        }
+    }
+
+    private func setServerOnline(_ online: Bool) {
+        if isServerOnline != online { isServerOnline = online }
+    }
+
+    // MARK: Nghe thử
+
+    func togglePreview(profileName: String, key: String) {
+        let isCurrent = preview == .loading(key) || preview == .playing(key)
+        stopPreview()
+        guard !isCurrent else { return }
+
+        // Câu nghe thử luôn là tiếng Việt vì VieNeu-TTS chỉ đọc tiếng Việt.
+        let text = "Bạn đang nghe thử nội dung phản hồi cho profile \"\(profileName)\""
+        let voice = assigned[key] ?? defaultVoice
+        preview = .loading(key)
+        previewTask = Task {
+            do {
+                let audio = try await speech(text, voice: voice)
+                try Task.checkCancellation()
+                let player = try AVAudioPlayer(data: audio)
+                player.delegate = self
+                guard player.play() else { throw CocoaError(.fileReadCorruptFile) }
+                self.player = player
+                preview = .playing(key)
+            } catch {
+                guard !Task.isCancelled else { return }
+                preview = nil
+                report(error, as: .errVoicePreview)
+            }
+        }
+    }
+
+    private func stopPreview() {
+        previewTask?.cancel()
+        player?.stop()
+        player = nil
+        preview = nil
+    }
+
+    private func speech(_ text: String, voice: String?) async throws -> Data {
+        var body = ["text": text]
+        body["voice"] = voice
+        var request = URLRequest(url: Self.server.appendingPathComponent("tts"), timeoutInterval: 40)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw NSError(domain: "VoiceServer", code: (response as? HTTPURLResponse)?.statusCode ?? 0,
+                          userInfo: [NSLocalizedDescriptionKey: String(decoding: data.prefix(200), as: UTF8.self)])
+        }
+        return data
+    }
+}
+
+extension VoiceStore: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        let finished = ObjectIdentifier(player)
+        Task { @MainActor in
+            guard let current = self.player, ObjectIdentifier(current) == finished else { return }
+            self.player = nil
+            self.preview = nil
+        }
+    }
+}

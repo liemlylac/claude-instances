@@ -3,6 +3,7 @@ import AppKit
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var voices = VoiceStore.shared
     @State private var loginError: String?
 
     var body: some View {
@@ -29,7 +30,25 @@ struct SettingsView: View {
                 }
             }
 
+            Section(tr(.readReplies)) {
+                Toggle(isOn: Binding(get: { voices.isReadingEnabled }, set: { voices.setReadingEnabled($0) })) {
+                    Text(tr(.readRepliesToggle))
+                    Text(tr(.readRepliesNote))
+                }
+                if let error = voices.readingError {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                } else if voices.isReadingEnabled && !voices.isServerOnline {
+                    Label(tr(.voiceServerOffline), systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+
             Section(tr(.claudeApp)) {
+                Toggle(isOn: $settings.hideClaudeMenuBar) {
+                    Text(tr(.hideClaudeMenuBar))
+                    Text(tr(.hideClaudeMenuBarNote))
+                }
                 HStack {
                     TextField("", text: $settings.claudeAppPath)
                         .labelsHidden()

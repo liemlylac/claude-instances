@@ -277,6 +277,10 @@ final class ProfileStore: ObservableObject {
             config.arguments = ["--user-data-dir=\(profileDir)"]
         }
 
+        if AppSettings.shared.hideClaudeMenuBar {
+            ClaudeConfig.setMenuBarEnabled(false, dataDir: p.dataDir)
+        }
+
         launching.insert(p.id)
         status = StatusMessage(key: .statusLaunching, args: [p.name])
 
@@ -290,6 +294,13 @@ final class ProfileStore: ObservableObject {
                     self.status = StatusMessage(key: .statusLaunched, args: [p.name])
                 }
             }
+        }
+    }
+
+    func applyClaudeMenuBarSetting() {
+        let hide = AppSettings.shared.hideClaudeMenuBar
+        for p in profiles {
+            ClaudeConfig.setMenuBarEnabled(!hide, dataDir: p.dataDir)
         }
     }
 

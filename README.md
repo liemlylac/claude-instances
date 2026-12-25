@@ -24,12 +24,15 @@ The **Default** profile opens Claude normally, with no extra flag, using its usu
 - **Play**: select a profile and press Play, double-click it, or use the row's Play button. A running instance is brought to the front instead.
 - **Live status**: running instances are found automatically by reading each Claude process's `--user-data-dir`, so a green dot shows even for instances started elsewhere.
 - **Signed-in account**: each profile shows the account it's signed in to, e.g. `Default (John)`, with the email underneath.
+- **Reading voice**: when reply reading is on and the local VieNeu-TTS server answers, each profile has its own voice menu and a **Preview** button. The choice is saved to the hook's `giong.json` and applies from the next message. Profiles outside `~/.claude-instances` always use the Default voice.
 - **Safe delete**: type the profile name, press Continue, then confirm. This only removes the profile from the list. Its folder on disk is kept.
 - **Menu bar item**: launch any profile from the menu bar.
 - **Settings** (⌘,):
   - Language: English, 日本語, 한국어, ไทย, 中文, Tiếng Việt
   - Hide from Dock, Hide from menu bar, Launch at login, Start hidden
+  - Read Claude's replies aloud: adds the missing `doc-tra-loi` hook entries to `~/.claude/settings.json` (the script itself must already be in `~/.claude/hooks/doc-tra-loi`). Turning it off sets the hook's own off flag and leaves the entries in place
   - Path to Claude.app (default `/Applications/Claude.app`)
+  - Hide Claude's menu bar icon: sets Claude Desktop's own `menuBarEnabled` preference in each profile's `claude_desktop_config.json`; takes effect the next time that instance starts
 
 If both the Dock icon and the menu bar icon are hidden, open the app again from Finder or Launchpad to show the window.
 
@@ -64,6 +67,8 @@ Sources/ClaudeInstances/
   AppDelegate.swift     windows, menu bar item, main menu, Dock/menu bar settings
   Profiles.swift        profile model and store, launching, running-instance detection
   AccountReader.swift   reads the signed-in account from a Claude data folder
+  ReplyReaderHook.swift checks, adds and switches the reply reading hook
+  VoiceStore.swift      reading voice of each profile (doc-tra-loi hook)
   AppSettings.swift     user settings and launch at login (SMAppService)
   Localization.swift    strings for all 6 languages
   MainView.swift        profile list, editor and delete confirmation

@@ -141,6 +141,7 @@ struct MainView: View {
 struct ProfileRow: View {
     @EnvironmentObject private var store: ProfileStore
     @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var voices = VoiceStore.shared
     let profile: Profile
     let onPlay: () -> Void
     let onDelete: () -> Void
@@ -167,6 +168,12 @@ struct ProfileRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if voices.canChooseVoice, let key = voices.key(for: profile) {
+                    HStack(spacing: 8) {
+                        VoiceMenu(voiceKey: key, isDefault: profile.isDefault)
+                        VoicePreviewButton(voiceKey: key, profileName: profile.name)
+                    }
+                }
             }
             Spacer()
             if store.isLaunching(profile) {
@@ -192,6 +199,64 @@ struct ProfileRow: View {
             .disabled(profile.isDefault)
         }
         .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Voice
+
+struct VoiceMenu: View {
+    @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var voices = VoiceStore.shared
+    let voiceKey: String
+    let isDefault: Bool
+
+    private var selection: Binding<String?> {
+        Binding(get: { voices.assigned[voiceKey] }, set: { voices.assign($0, to: voiceKey) })
+    }
+
+    private var sameAsDefault: String { tr(.voiceSameAsDefault, voices.defaultVoice ?? "—") }
+
+    var body: some View {
+        Menu {
+            Picker(tr(.voice), selection: selection) {
+                if !isDefault {
+                    Text(sameAsDefault).tag(String?.none)
+                }
+                if let current = selection.wrappedValue, !voices.available.contains(where: { $0.id == current }) {
+                    Text(current).tag(String?.some(current))
+                }
+                ForEach(voices.available) { voice in
+                    Text(voice.description).tag(String?.some(voice.id))
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Label(selection.wrappedValue ?? (isDefault ? "—" : sameAsDefault), systemImage: "speaker.wave.2")
+                .font(.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help(tr(.voice))
+    }
+}
+
+struct VoicePreviewButton: View {
+    @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var voices = VoiceStore.shared
+    let voiceKey: String
+    let profileName: String
+
+    private var isPlaying: Bool { voices.preview == .playing(voiceKey) }
+    private var isLoading: Bool { voices.preview == .loading(voiceKey) }
+
+    var body: some View {
+        Button { voices.togglePreview(profileName: profileName, key: voiceKey) } label: {
+            Label(isPlaying ? tr(.voicePreviewStop) : tr(.voicePreview),
+                  systemImage: isLoading ? "hourglass" : isPlaying ? "stop.fill" : "play.circle")
+                .font(.caption)
+        }
+        .buttonStyle(.borderless)
     }
 }
 

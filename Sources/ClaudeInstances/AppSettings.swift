@@ -10,6 +10,12 @@ final class AppSettings: ObservableObject {
     @Published var language: Language { didSet { d.set(language.rawValue, forKey: "language") } }
     @Published var hideDock: Bool { didSet { d.set(hideDock, forKey: "hideDock") } }
     @Published var hideMenuBar: Bool { didSet { d.set(hideMenuBar, forKey: "hideMenuBar") } }
+    @Published var hideClaudeMenuBar: Bool {
+        didSet {
+            d.set(hideClaudeMenuBar, forKey: "hideClaudeMenuBar")
+            ProfileStore.shared.applyClaudeMenuBarSetting()
+        }
+    }
     @Published var startHidden: Bool { didSet { d.set(startHidden, forKey: "startHidden") } }
     @Published var claudeAppPath: String { didSet { d.set(claudeAppPath, forKey: "claudeAppPath") } }
 
@@ -17,6 +23,7 @@ final class AppSettings: ObservableObject {
         language = d.string(forKey: "language").flatMap(Language.init(rawValue:)) ?? .systemPreferred
         hideDock = d.bool(forKey: "hideDock")
         hideMenuBar = d.bool(forKey: "hideMenuBar")
+        hideClaudeMenuBar = d.bool(forKey: "hideClaudeMenuBar")
         startHidden = d.bool(forKey: "startHidden")
         claudeAppPath = d.string(forKey: "claudeAppPath") ?? Paths.claudeApp
     }
