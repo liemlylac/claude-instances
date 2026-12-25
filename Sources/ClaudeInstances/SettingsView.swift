@@ -35,6 +35,12 @@ struct SettingsView: View {
                     Text(tr(.readRepliesToggle))
                     Text(tr(.readRepliesNote))
                 }
+                if voices.isReadingEnabled {
+                    Toggle(isOn: Binding(get: { voices.yieldsToOtherSessions }, set: { voices.setYieldsToOtherSessions($0) })) {
+                        Text(tr(.readYield))
+                        Text(tr(.readYieldNote))
+                    }
+                }
                 if let error = voices.readingError {
                     Text(error).font(.caption).foregroundStyle(.red)
                 } else if voices.isReadingEnabled && !voices.isServerOnline {

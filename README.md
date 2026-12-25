@@ -31,6 +31,7 @@ The **Default** profile opens Claude normally, with no extra flag, using its usu
   - Language: English, 日本語, 한국어, ไทย, 中文, Tiếng Việt
   - Hide from Dock, Hide from menu bar, Launch at login, Start hidden
   - Read Claude's replies aloud: adds the missing `doc-tra-loi` hook entries to `~/.claude/settings.json` (the script itself must already be in `~/.claude/hooks/doc-tra-loi`). Turning it off sets the hook's own off flag and leaves the entries in place
+  - Stop when another session reads: the newest message wins across all profiles, and the session being read stops. Off by default: sessions in one profile queue up, and different profiles can talk at once
   - Path to Claude.app (default `/Applications/Claude.app`)
   - Hide Claude's menu bar icon: sets Claude Desktop's own `menuBarEnabled` preference in each profile's `claude_desktop_config.json`; takes effect the next time that instance starts
 

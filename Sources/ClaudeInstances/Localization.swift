@@ -34,7 +34,7 @@ enum L: String {
     case errAppNotFound, errInvalidPath, errOriginal, errCreateDir, errLaunch, errFolderMissing
     case errNameEmpty, errNameDuplicate, errPathDuplicate
     case voice, voiceSameAsDefault, voiceServerOffline, errVoiceFile
-    case readReplies, readRepliesToggle, readRepliesNote, voicePreview, voicePreviewStop
+    case readReplies, readRepliesToggle, readRepliesNote, readYield, readYieldNote, voicePreview, voicePreviewStop
     case errVoicePreview, errReadScriptMissing, errReadSettings
     case warnBothHidden, loginError, loginNeedsBundle
     case showWindow, quitApp, hideApp, about
@@ -57,6 +57,7 @@ func tr(_ key: L, args: [String]) -> String {
 
 private let strings: [Language: [L: String]] = [
     .en: [
+        .readYield: "Stop when another session reads", .readYieldNote: "When any session in any profile gets a new message, the one being read stops.",
         .readReplies: "Reply reading",
         .readRepliesToggle: "Read Claude’s replies aloud",
         .readRepliesNote: "Adds the Claude Code hook if it is missing. When on, choose a voice for each profile in the profile list.",
@@ -100,6 +101,7 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "Select All", .windowMenu: "Window", .minimize: "Minimize", .close: "Close",
     ],
     .ja: [
+        .readYield: "別のセッションが読み上げたら停止", .readYieldNote: "どのプロファイルでも、新しいメッセージが来ると読み上げ中のセッションは停止します。",
         .readReplies: "返答の読み上げ",
         .readRepliesToggle: "Claudeの返答を読み上げる",
         .readRepliesNote: "Claude Codeのフックがなければ追加します。オンにすると、プロファイル一覧で音声を選べます。",
@@ -143,6 +145,7 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "すべてを選択", .windowMenu: "ウインドウ", .minimize: "しまう", .close: "閉じる",
     ],
     .ko: [
+        .readYield: "다른 세션이 읽으면 정지", .readYieldNote: "어느 프로필이든 다른 세션에 새 메시지가 오면 읽고 있던 세션은 멈춥니다.",
         .readReplies: "응답 읽기",
         .readRepliesToggle: "Claude 응답 읽어주기",
         .readRepliesNote: "Claude Code 훅이 없으면 추가합니다. 켜면 프로필 목록에서 음성을 선택할 수 있습니다.",
@@ -186,6 +189,7 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "전체 선택", .windowMenu: "윈도우", .minimize: "최소화", .close: "닫기",
     ],
     .th: [
+        .readYield: "หยุดเมื่อเซสชันอื่นอ่าน", .readYieldNote: "เมื่อเซสชันอื่นในโปรไฟล์ใดก็ตามมีข้อความใหม่ เซสชันที่กำลังอ่านจะหยุด",
         .readReplies: "อ่านคำตอบ",
         .readRepliesToggle: "อ่านคำตอบของ Claude ออกเสียง",
         .readRepliesNote: "เพิ่ม hook ของ Claude Code หากยังไม่มี เมื่อเปิดแล้วเลือกเสียงของแต่ละโปรไฟล์ได้ในรายการโปรไฟล์",
@@ -229,6 +233,7 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "เลือกทั้งหมด", .windowMenu: "หน้าต่าง", .minimize: "ย่อ", .close: "ปิด",
     ],
     .zh: [
+        .readYield: "其他会话朗读时停止", .readYieldNote: "任一配置中的其他会话有新消息时，正在朗读的会话会停止。",
         .readReplies: "朗读回复",
         .readRepliesToggle: "朗读 Claude 的回复",
         .readRepliesNote: "缺少 Claude Code 钩子时会自动添加。开启后可在配置列表中为每个配置选择语音。",
@@ -272,6 +277,7 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "全选", .windowMenu: "窗口", .minimize: "最小化", .close: "关闭",
     ],
     .vi: [
+        .readYield: "Dừng khi có phiên khác đọc", .readYieldNote: "Phiên khác có tin mới, ở bất kỳ profile nào, thì phiên đang đọc dừng lại.",
         .readReplies: "Đọc phản hồi",
         .readRepliesToggle: "Đọc phản hồi của Claude",
         .readRepliesNote: "Tự thêm hook Claude Code nếu còn thiếu. Khi bật, chọn giọng cho từng profile ở danh sách profile.",

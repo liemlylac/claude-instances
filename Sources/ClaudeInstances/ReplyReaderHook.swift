@@ -1,12 +1,13 @@
 import Foundation
 
-/// Hook doc-tra-loi trong `~/.claude`: ba mục trong settings.json và file cờ TAT mà doc.py dùng để tắt.
+/// Hook doc-tra-loi trong `~/.claude`: ba mục trong settings.json và các file cờ của doc.py (TAT: tắt đọc, NHUONG: dừng khi phiên khác đọc).
 enum ReplyReaderHook {
     enum Failure: Error { case scriptMissing, settingsUnreadable }
 
     static let folder = URL(fileURLWithPath: expandPath("~/.claude/hooks/doc-tra-loi"))
     private static let script = folder.appendingPathComponent("doc.py")
     private static let offFlag = folder.appendingPathComponent("TAT")
+    private static let yieldFlag = folder.appendingPathComponent("NHUONG")
     private static let settingsFile = URL(fileURLWithPath: expandPath("~/.claude/settings.json")).resolvingSymlinksInPath()
 
     private struct Entry {
@@ -45,14 +46,26 @@ enum ReplyReaderHook {
     static func enable() throws {
         guard FileManager.default.fileExists(atPath: script.path) else { throw Failure.scriptMissing }
         try installMissingEntries()
-        if FileManager.default.fileExists(atPath: offFlag.path) {
-            try FileManager.default.removeItem(at: offFlag)
-        }
+        try set(offFlag, to: false)
     }
 
     static func disable() throws {
         guard FileManager.default.fileExists(atPath: folder.path) else { return }
-        try Data().write(to: offFlag)
+        try set(offFlag, to: true)
+    }
+
+    static var yieldsToOtherSessions: Bool { FileManager.default.fileExists(atPath: yieldFlag.path) }
+
+    static func setYieldsToOtherSessions(_ yields: Bool) throws {
+        try set(yieldFlag, to: yields)
+    }
+
+    private static func set(_ flag: URL, to isOn: Bool) throws {
+        if isOn {
+            try Data().write(to: flag)
+        } else if FileManager.default.fileExists(atPath: flag.path) {
+            try FileManager.default.removeItem(at: flag)
+        }
     }
 
     private static func installMissingEntries() throws {

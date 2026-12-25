@@ -18,6 +18,7 @@ final class VoiceStore: NSObject, ObservableObject {
     @Published private(set) var available: [Voice] = []
     @Published private(set) var assigned: [String: String] = [:]
     @Published private(set) var isReadingEnabled = false
+    @Published private(set) var yieldsToOtherSessions = false
     @Published private(set) var isServerOnline = false
     @Published private(set) var preview: Preview?
     @Published private(set) var readingError: String?
@@ -80,6 +81,17 @@ final class VoiceStore: NSObject, ObservableObject {
         refresh(keepingError: true)
     }
 
+    func setYieldsToOtherSessions(_ yields: Bool) {
+        do {
+            try ReplyReaderHook.setYieldsToOtherSessions(yields)
+            readingError = nil
+        } catch {
+            NSLog("Reply reader hook: %@", String(describing: error))
+            readingError = describe(error)
+        }
+        yieldsToOtherSessions = ReplyReaderHook.yieldsToOtherSessions
+    }
+
     private func describe(_ error: Error) -> String {
         switch error {
         case ReplyReaderHook.Failure.scriptMissing: tr(.errReadScriptMissing)
@@ -97,6 +109,7 @@ final class VoiceStore: NSObject, ObservableObject {
             isReadingEnabled = false
             readingError = describe(error)
         }
+        yieldsToOtherSessions = ReplyReaderHook.yieldsToOtherSessions
         guard isReadingEnabled else { return }
         do {
             assigned = try readFile()
