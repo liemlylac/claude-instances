@@ -82,7 +82,7 @@ Sources/ClaudeInstances/
   SettingsView.swift    settings window
 scripts/make-icon.swift draws the app icon
 build-app.sh            builds and packages the .app
-Resources/long-tieng-server.py  VieNeu-TTS server, copied unchanged from
+Resources/long-tieng-server.py  VieNeu-TTS server, based on
                         https://gist.github.com/phuongdm1987/77b4ca6131ce62101f4e642dcba986e5 (revision 3577acd)
 ```
 
