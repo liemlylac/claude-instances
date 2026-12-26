@@ -27,6 +27,7 @@ The **Default** profile opens Claude normally, with no extra flag, using its usu
 - **Reading voice**: when reply reading is on and the local VieNeu-TTS server answers, each profile has its own voice menu and a **Preview** button. The choice is saved to the hook's `voices.json` and applies from the next message. Profiles outside `~/.claude-instances` always use the Default voice.
 - **Safe delete**: type the profile name, press Continue, then confirm. This only removes the profile from the list. Its folder on disk is kept.
 - **Menu bar item**: launch any profile, or start and stop the TTS server, from the menu bar. The TTS button is also in the main window, next to **New Profile**.
+- **Restart**: the ↻ button, the menu bar item and the app menu restart Claude Instances itself. Running Claude instances stay open; a TTS server started by the app stops and must be started again.
 - **Settings** (⌘,):
   - Language: English, 日本語, 한국어, ไทย, 中文, Tiếng Việt
   - Hide from Dock, Hide from menu bar, Launch at login, Start hidden

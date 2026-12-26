@@ -39,7 +39,7 @@ enum L: String {
     case ttsServer, ttsStart, ttsStop, ttsStopped, ttsStarting, ttsStopping, ttsRunningElsewhere, ttsLoadSTT, ttsLoadSTTNote, errUvMissing, errTTSExited, showLog
     case ttsLogTitle, ttsLogEmpty, ttsLogElsewhere, testServer, testServerTesting, testServerOK, testServerFailed, errServerNotReady, errNotVoiceServer
     case warnBothHidden, loginError, loginNeedsBundle
-    case showWindow, quitApp, hideApp, about
+    case showWindow, restartApp, quitApp, hideApp, about
     case editMenu, undo, redo, cut, copy, paste, selectAll, windowMenu, minimize, close
 }
 
@@ -120,7 +120,7 @@ private let strings: [Language: [L: String]] = [
         .warnBothHidden: "Dock and menu bar icons are both hidden. Open the app again from Finder or Launchpad to show the window.",
         .loginError: "Could not change the login item: %@",
         .loginNeedsBundle: "Launch at login only works when running the built .app.",
-        .showWindow: "Open Claude Instances", .quitApp: "Quit Claude Instances", .hideApp: "Hide Claude Instances",
+        .showWindow: "Open Claude Instances", .restartApp: "Restart Claude Instances", .quitApp: "Quit Claude Instances", .hideApp: "Hide Claude Instances",
         .about: "About Claude Instances",
         .editMenu: "Edit", .undo: "Undo", .redo: "Redo", .cut: "Cut", .copy: "Copy", .paste: "Paste",
         .selectAll: "Select All", .windowMenu: "Window", .minimize: "Minimize", .close: "Close",
@@ -187,7 +187,7 @@ private let strings: [Language: [L: String]] = [
         .warnBothHidden: "Dockとメニューバーの両方で非表示です。ウインドウを表示するにはFinderかLaunchpadからもう一度アプリを開いてください。",
         .loginError: "ログイン項目を変更できません: %@",
         .loginNeedsBundle: "ログイン時の起動はビルドした .app から実行した場合のみ有効です。",
-        .showWindow: "Claude Instancesを開く", .quitApp: "Claude Instancesを終了", .hideApp: "Claude Instancesを隠す",
+        .showWindow: "Claude Instancesを開く", .restartApp: "Claude Instancesを再起動", .quitApp: "Claude Instancesを終了", .hideApp: "Claude Instancesを隠す",
         .about: "Claude Instancesについて",
         .editMenu: "編集", .undo: "取り消す", .redo: "やり直す", .cut: "カット", .copy: "コピー", .paste: "ペースト",
         .selectAll: "すべてを選択", .windowMenu: "ウインドウ", .minimize: "しまう", .close: "閉じる",
@@ -254,7 +254,7 @@ private let strings: [Language: [L: String]] = [
         .warnBothHidden: "Dock과 메뉴 막대 아이콘이 모두 숨겨져 있습니다. 창을 보려면 Finder나 Launchpad에서 앱을 다시 여세요.",
         .loginError: "로그인 항목을 변경할 수 없습니다: %@",
         .loginNeedsBundle: "로그인 시 실행은 빌드된 .app에서 실행할 때만 동작합니다.",
-        .showWindow: "Claude Instances 열기", .quitApp: "Claude Instances 종료", .hideApp: "Claude Instances 숨기기",
+        .showWindow: "Claude Instances 열기", .restartApp: "Claude Instances 재시작", .quitApp: "Claude Instances 종료", .hideApp: "Claude Instances 숨기기",
         .about: "Claude Instances에 관하여",
         .editMenu: "편집", .undo: "실행 취소", .redo: "실행 복귀", .cut: "오려두기", .copy: "복사하기", .paste: "붙여넣기",
         .selectAll: "전체 선택", .windowMenu: "윈도우", .minimize: "최소화", .close: "닫기",
@@ -321,7 +321,7 @@ private let strings: [Language: [L: String]] = [
         .warnBothHidden: "ไอคอนใน Dock และแถบเมนูถูกซ่อนทั้งคู่ เปิดแอปอีกครั้งจาก Finder หรือ Launchpad เพื่อแสดงหน้าต่าง",
         .loginError: "เปลี่ยนรายการเข้าสู่ระบบไม่ได้: %@",
         .loginNeedsBundle: "การเปิดเมื่อเข้าสู่ระบบใช้ได้เฉพาะเมื่อรันจากไฟล์ .app ที่บิลด์แล้ว",
-        .showWindow: "เปิด Claude Instances", .quitApp: "ออกจาก Claude Instances", .hideApp: "ซ่อน Claude Instances",
+        .showWindow: "เปิด Claude Instances", .restartApp: "รีสตาร์ท Claude Instances", .quitApp: "ออกจาก Claude Instances", .hideApp: "ซ่อน Claude Instances",
         .about: "เกี่ยวกับ Claude Instances",
         .editMenu: "แก้ไข", .undo: "เลิกทำ", .redo: "ทำซ้ำ", .cut: "ตัด", .copy: "คัดลอก", .paste: "วาง",
         .selectAll: "เลือกทั้งหมด", .windowMenu: "หน้าต่าง", .minimize: "ย่อ", .close: "ปิด",
@@ -388,7 +388,7 @@ private let strings: [Language: [L: String]] = [
         .warnBothHidden: "程序坞和菜单栏图标都已隐藏。请从访达或启动台再次打开应用以显示窗口。",
         .loginError: "无法更改登录项：%@",
         .loginNeedsBundle: "登录时启动仅在运行构建好的 .app 时有效。",
-        .showWindow: "打开 Claude Instances", .quitApp: "退出 Claude Instances", .hideApp: "隐藏 Claude Instances",
+        .showWindow: "打开 Claude Instances", .restartApp: "重新启动 Claude Instances", .quitApp: "退出 Claude Instances", .hideApp: "隐藏 Claude Instances",
         .about: "关于 Claude Instances",
         .editMenu: "编辑", .undo: "撤销", .redo: "重做", .cut: "剪切", .copy: "拷贝", .paste: "粘贴",
         .selectAll: "全选", .windowMenu: "窗口", .minimize: "最小化", .close: "关闭",
@@ -455,7 +455,7 @@ private let strings: [Language: [L: String]] = [
         .warnBothHidden: "Icon trên Dock và thanh menu đều bị ẩn. Mở lại app từ Finder hoặc Launchpad để hiện cửa sổ.",
         .loginError: "Không đổi được mục đăng nhập: %@",
         .loginNeedsBundle: "Mở khi đăng nhập chỉ hoạt động khi chạy từ file .app đã build.",
-        .showWindow: "Mở Claude Instances", .quitApp: "Thoát Claude Instances", .hideApp: "Ẩn Claude Instances",
+        .showWindow: "Mở Claude Instances", .restartApp: "Khởi động lại Claude Instances", .quitApp: "Thoát Claude Instances", .hideApp: "Ẩn Claude Instances",
         .about: "Giới thiệu Claude Instances",
         .editMenu: "Sửa", .undo: "Hoàn tác", .redo: "Làm lại", .cut: "Cắt", .copy: "Sao chép", .paste: "Dán",
         .selectAll: "Chọn tất cả", .windowMenu: "Cửa sổ", .minimize: "Thu nhỏ", .close: "Đóng",

@@ -65,6 +65,11 @@ struct MainView: View {
                 Image(systemName: "gearshape")
             }
             .help(tr(.settings))
+            Button { (NSApp.delegate as? AppDelegate)?.restart() } label: {
+                Image(systemName: "arrow.clockwise")
+            }
+            .help(tr(.restartApp))
+            .accessibilityLabel(tr(.restartApp))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

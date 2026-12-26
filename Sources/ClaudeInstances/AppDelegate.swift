@@ -13,6 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var ttsLogWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var cancellables = Set<AnyCancellable>()
+    private var isRestarting = false
+
+    private static let showWindowFlag = "--show-window"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyAppearanceSettings()
@@ -28,13 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             .store(in: &cancellables)
 
-        if !settings.startHidden {
+        if !settings.startHidden || CommandLine.arguments.contains(Self.showWindowFlag) {
             showMain()
         }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         ttsServer.stop()
+        if isRestarting { relaunchAfterExit() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -43,6 +47,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showMain()
         return true
+    }
+
+    // MARK: Restart
+
+    /// Khởi động lại chính app này; các instance Claude đang chạy không bị ảnh hưởng.
+    @objc func restart() {
+        isRestarting = true
+        NSApp.terminate(nil)
+        // Chỉ chạy tới đây khi việc thoát bị chặn (vd. đang mở sheet).
+        isRestarting = false
+    }
+
+    /// Tiến trình phụ chờ app thoát hẳn rồi mở lại, để không có hai bản chạy cùng lúc.
+    private func relaunchAfterExit() {
+        let bundle = Bundle.main
+        var command = bundle.bundleURL.pathExtension == "app"
+            ? ["/usr/bin/open", "-n", bundle.bundlePath, "--args"]
+            : [bundle.executablePath ?? CommandLine.arguments[0]]   // swift run
+        if mainWindow?.isVisible == true || mainWindow?.isMiniaturized == true {
+            command.append(Self.showWindowFlag)
+        }
+
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = ["-c", #"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec "$@""#,
+                            String(ProcessInfo.processInfo.processIdentifier)] + command
+        do {
+            try helper.run()
+        } catch {
+            NSLog("Restart: %@", String(describing: error))
+        }
     }
 
     // MARK: Windows
@@ -158,6 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: tr(.showWindow), action: #selector(showMain), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr(.settings) + "…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
+        menu.addItem(withTitle: tr(.restartApp), action: #selector(restart), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr(.quitApp), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
@@ -204,6 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.addItem(withTitle: tr(.settings) + "…", action: #selector(showSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: tr(.hideApp), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: tr(.restartApp), action: #selector(restart), keyEquivalent: "").target = self
         appMenu.addItem(withTitle: tr(.quitApp), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
