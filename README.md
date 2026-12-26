@@ -34,7 +34,7 @@ The **Default** profile opens Claude normally, with no extra flag, using its usu
   - Read Claude's replies aloud: adds the missing `reply-reader` hook entries to `~/.claude/settings.json` (the script itself must already be in `~/.claude/hooks/reply-reader`). Turning it off sets the hook's own off flag and leaves the entries in place
   - Voice server address: address and port of the VieNeu-TTS server (default `http://127.0.0.1:8765`), saved to the hook's `config.json` and used by both the app and the hook. Plain `http` works for local network addresses; use `https` for others. **Test** checks the typed address before you save it
   - Stop when another session reads: the newest message wins across all profiles, and the session being read stops. Off by default: sessions in one profile queue up, and different profiles can talk at once
-  - TTS server (VieNeu): starts or stops the local VieNeu-TTS server, with a checkbox to also load speech-to-text (Whisper turbo). Needs [uv](https://docs.astral.sh/uv/), which downloads and runs the current server script from its gist. The server uses the port of the voice server address when that is on this Mac, otherwise 8765, and stops when Claude Instances quits. A server started elsewhere is detected but left alone. **Show Log** opens a window that follows the server's log (`~/Library/Logs/ClaudeInstances/tts-server.log`)
+  - TTS server (VieNeu): starts or stops the local VieNeu-TTS server, with a checkbox to also load speech-to-text (Whisper turbo). Needs [uv](https://docs.astral.sh/uv/), which runs the bundled server script and downloads its Python packages and voice model on first start. The server uses the port of the voice server address when that is on this Mac, otherwise 8765, and stops when Claude Instances quits. A server started elsewhere is detected but left alone. **Show Log** opens a window that follows the server's log (`~/Library/Logs/ClaudeInstances/tts-server.log`)
   - Path to Claude.app (default `/Applications/Claude.app`)
   - Hide Claude's menu bar icon: sets Claude Desktop's own `menuBarEnabled` preference in each profile's `claude_desktop_config.json`; takes effect the next time that instance starts
 
@@ -82,6 +82,8 @@ Sources/ClaudeInstances/
   SettingsView.swift    settings window
 scripts/make-icon.swift draws the app icon
 build-app.sh            builds and packages the .app
+Resources/long-tieng-server.py  VieNeu-TTS server, copied unchanged from
+                        https://gist.github.com/phuongdm1987/77b4ca6131ce62101f4e642dcba986e5 (revision 3577acd)
 ```
 
 ## Notes

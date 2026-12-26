@@ -12,7 +12,7 @@ final class TTSServer: ObservableObject {
 
     static let logFile = URL(fileURLWithPath: expandPath("~/Library/Logs/ClaudeInstances/tts-server.log"))
 
-    private static let script = "https://gist.githubusercontent.com/phuongdm1987/77b4ca6131ce62101f4e642dcba986e5/raw/long-tieng-server.py"
+    private static let scriptName = "long-tieng-server.py"
     private static let defaultPort = 8765
     // App mở từ Finder không có PATH của shell.
     private static let toolFolders = ["/opt/homebrew/bin", "/usr/local/bin", expandPath("~/.local/bin"), expandPath("~/.cargo/bin")]
@@ -47,11 +47,12 @@ final class TTSServer: ObservableObject {
                 error = tr(.errUvMissing)
                 return
             }
+            let script = try Self.scriptPath()
             let port = try Self.configuredPort()
             let process = Process()
             process.executableURL = URL(fileURLWithPath: uv)
             // Server tự nạp STT nếu không truyền --stt.
-            process.arguments = ["run", Self.script, "--port", String(port), "--stt", AppSettings.shared.loadSTT ? "turbo" : "none"]
+            process.arguments = ["run", script, "--port", String(port), "--stt", AppSettings.shared.loadSTT ? "turbo" : "none"]
             process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
             var environment = ProcessInfo.processInfo.environment
             environment["PATH"] = (Self.toolFolders + [environment["PATH"] ?? "/usr/bin:/bin"]).joined(separator: ":")
@@ -134,6 +135,16 @@ final class TTSServer: ObservableObject {
         guard let address = URLComponents(string: try ReplyReaderHook.server()), address.scheme == "http",
               ["127.0.0.1", "localhost"].contains(address.host) else { return defaultPort }
         return address.port ?? defaultPort
+    }
+
+    /// Script đi kèm trong .app; khi chạy bằng `swift run` thì lấy từ thư mục Resources của repo.
+    private static func scriptPath() throws -> String {
+        if let bundled = Bundle.main.path(forResource: scriptName, ofType: nil) { return bundled }
+        let local = FileManager.default.currentDirectoryPath + "/Resources/" + scriptName
+        guard FileManager.default.fileExists(atPath: local) else {
+            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: local])
+        }
+        return local
     }
 
     private static func openLog() throws -> FileHandle {
