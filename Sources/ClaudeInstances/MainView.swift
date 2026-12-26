@@ -9,6 +9,7 @@ struct EditorTarget: Identifiable {
 struct MainView: View {
     @EnvironmentObject private var store: ProfileStore
     @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var ttsServer = TTSServer.shared
 
     @AppStorage("selectedProfile") private var selectedRaw = ""
     @State private var editor: EditorTarget?
@@ -28,7 +29,7 @@ struct MainView: View {
             Divider()
             footer
         }
-        .frame(minWidth: 560, minHeight: 380)
+        .frame(minWidth: 640, minHeight: 380)
         .onAppear {
             if selected == nil { selection.wrappedValue = store.profiles.first?.id }
         }
@@ -55,6 +56,8 @@ struct MainView: View {
             AppIconView().frame(width: 32, height: 32)
             Text("Claude Instances").font(.title2.bold())
             Spacer()
+            if ttsServer.state == .starting { ProgressView().controlSize(.small) }
+            TTSServerButton()
             Button { editor = EditorTarget(profile: nil) } label: {
                 Label(tr(.newProfile), systemImage: "plus")
             }
@@ -107,13 +110,18 @@ struct MainView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            if let s = store.status {
-                Text(tr(s.key, args: s.args))
-                    .font(.callout)
-                    .foregroundStyle(s.isError ? Color.red : Color.secondary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 2) {
+                if let error = ttsServer.error {
+                    Text(error).foregroundStyle(.red)
+                }
+                if let s = store.status {
+                    Text(tr(s.key, args: s.args))
+                        .foregroundStyle(s.isError ? Color.red : Color.secondary)
+                }
             }
+            .font(.callout)
+            .lineLimit(2)
+            .textSelection(.enabled)
             Spacer()
             if let p = selected {
                 Button(tr(.showInFinder)) { store.reveal(p) }

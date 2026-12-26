@@ -6,7 +6,7 @@ struct Voice: Decodable, Identifiable, Hashable {
     let description: String
 }
 
-/// Giọng đọc của từng profile, dùng chung file `giong.json` với hook doc-tra-loi.
+/// Giọng đọc của từng profile, dùng chung file `voices.json` với hook reply-reader.
 @MainActor
 final class VoiceStore: NSObject, ObservableObject {
     static let shared = VoiceStore()
@@ -20,17 +20,18 @@ final class VoiceStore: NSObject, ObservableObject {
     @Published private(set) var isReadingEnabled = false
     @Published private(set) var yieldsToOtherSessions = false
     @Published private(set) var isServerOnline = false
+    @Published private(set) var server = ReplyReaderHook.defaultServer
+    @Published private(set) var serverError: String?
     @Published private(set) var preview: Preview?
     @Published private(set) var readingError: String?
 
     var canChooseVoice: Bool { isReadingEnabled && isServerOnline }
 
-    // Phải khớp với DEFAULT_PROFILE, INSTANCE và SERVER trong doc.py.
-    private static let defaultKey = "mặc định"
+    // Phải khớp với DEFAULT_PROFILE và INSTANCE trong reader.py.
+    private static let defaultKey = "default"
     private static let instancePattern = #"/\.claude-instances/([^/]+)/"#
-    private static let server = URL(string: "http://127.0.0.1:8765")!
 
-    private let file = ReplyReaderHook.folder.appendingPathComponent("giong.json")
+    private let file = ReplyReaderHook.folder.appendingPathComponent("voices.json")
     private var observer: NSObjectProtocol?
     private var timer: Timer?
     private var previewTask: Task<Void, Never>?
@@ -92,10 +93,42 @@ final class VoiceStore: NSObject, ObservableObject {
         yieldsToOtherSessions = ReplyReaderHook.yieldsToOtherSessions
     }
 
-    private func describe(_ error: Error) -> String {
+    func setServer(_ address: String) {
+        do {
+            try ReplyReaderHook.setServer(address)
+            stopPreview()
+            setServerOnline(false)
+            loadServer()
+            Task { await loadVoices() }
+        } catch {
+            NSLog("Voice server address: %@", String(describing: error))
+            serverError = describe(error)
+        }
+    }
+
+    private func loadServer() {
+        do {
+            server = try ReplyReaderHook.server()
+            serverError = nil
+        } catch {
+            NSLog("Voice server address: %@", String(describing: error))
+            server = ReplyReaderHook.defaultServer
+            serverError = describe(error)
+        }
+    }
+
+    private func endpoint(_ path: String, on address: String? = nil) throws -> URL {
+        guard let url = URL(string: "\(address ?? server)/\(path)") else { throw ReplyReaderHook.Failure.invalidServer }
+        return url
+    }
+
+    func describe(_ error: Error) -> String {
         switch error {
         case ReplyReaderHook.Failure.scriptMissing: tr(.errReadScriptMissing)
         case ReplyReaderHook.Failure.settingsUnreadable: tr(.errReadSettings)
+        case ReplyReaderHook.Failure.invalidServer: tr(.errVoiceServer)
+        case ReplyReaderHook.Failure.serverNotReady: tr(.errServerNotReady)
+        case is DecodingError: tr(.errNotVoiceServer)
         default: error.localizedDescription
         }
     }
@@ -111,6 +144,7 @@ final class VoiceStore: NSObject, ObservableObject {
         }
         yieldsToOtherSessions = ReplyReaderHook.yieldsToOtherSessions
         guard isReadingEnabled else { return }
+        loadServer()
         do {
             assigned = try readFile()
         } catch {
@@ -145,16 +179,31 @@ final class VoiceStore: NSObject, ObservableObject {
         ProfileStore.shared.status = StatusMessage(key: key, args: [error.localizedDescription], isError: true)
     }
 
+    private struct Health: Decodable { let ok: Bool; let voices: [Voice] }
+
+    private func fetchHealth(of address: String) async throws -> Health {
+        let request = URLRequest(url: try endpoint("health", on: address),
+                                 cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+        let (data, _) = try await URLSession.shared.data(for: request)
+        return try JSONDecoder().decode(Health.self, from: data)
+    }
+
+    /// Trả về số giọng của server.
+    func testServer(_ address: String) async throws -> Int {
+        let health = try await fetchHealth(of: ReplyReaderHook.normalizedServer(address))
+        guard health.ok, !health.voices.isEmpty else { throw ReplyReaderHook.Failure.serverNotReady }
+        return health.voices.count
+    }
+
     private func loadVoices() async {
-        struct Health: Decodable { let ok: Bool; let voices: [Voice] }
+        let asked = server
         do {
-            let request = URLRequest(url: Self.server.appendingPathComponent("health"),
-                                     cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
-            let (data, _) = try await URLSession.shared.data(for: request)
-            let health = try JSONDecoder().decode(Health.self, from: data)
+            let health = try await fetchHealth(of: asked)
+            guard asked == server else { return }
             if available != health.voices { available = health.voices }
             setServerOnline(health.ok && !health.voices.isEmpty)
         } catch {
+            guard asked == server else { return }
             if isServerOnline { NSLog("Voice server: %@", String(describing: error)) }
             setServerOnline(false)
         }
@@ -202,7 +251,7 @@ final class VoiceStore: NSObject, ObservableObject {
     private func speech(_ text: String, voice: String?) async throws -> Data {
         var body = ["text": text]
         body["voice"] = voice
-        var request = URLRequest(url: Self.server.appendingPathComponent("tts"), timeoutInterval: 40)
+        var request = URLRequest(url: try endpoint("tts"), timeoutInterval: 40)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(body)

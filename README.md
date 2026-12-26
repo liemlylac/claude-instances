@@ -24,14 +24,16 @@ The **Default** profile opens Claude normally, with no extra flag, using its usu
 - **Play**: select a profile and press Play, double-click it, or use the row's Play button. A running instance is brought to the front instead.
 - **Live status**: running instances are found automatically by reading each Claude process's `--user-data-dir`, so a green dot shows even for instances started elsewhere.
 - **Signed-in account**: each profile shows the account it's signed in to, e.g. `Default (John)`, with the email underneath.
-- **Reading voice**: when reply reading is on and the local VieNeu-TTS server answers, each profile has its own voice menu and a **Preview** button. The choice is saved to the hook's `giong.json` and applies from the next message. Profiles outside `~/.claude-instances` always use the Default voice.
+- **Reading voice**: when reply reading is on and the local VieNeu-TTS server answers, each profile has its own voice menu and a **Preview** button. The choice is saved to the hook's `voices.json` and applies from the next message. Profiles outside `~/.claude-instances` always use the Default voice.
 - **Safe delete**: type the profile name, press Continue, then confirm. This only removes the profile from the list. Its folder on disk is kept.
-- **Menu bar item**: launch any profile from the menu bar.
+- **Menu bar item**: launch any profile, or start and stop the TTS server, from the menu bar. The TTS button is also in the main window, next to **New Profile**.
 - **Settings** (⌘,):
   - Language: English, 日本語, 한국어, ไทย, 中文, Tiếng Việt
   - Hide from Dock, Hide from menu bar, Launch at login, Start hidden
-  - Read Claude's replies aloud: adds the missing `doc-tra-loi` hook entries to `~/.claude/settings.json` (the script itself must already be in `~/.claude/hooks/doc-tra-loi`). Turning it off sets the hook's own off flag and leaves the entries in place
+  - Read Claude's replies aloud: adds the missing `reply-reader` hook entries to `~/.claude/settings.json` (the script itself must already be in `~/.claude/hooks/reply-reader`). Turning it off sets the hook's own off flag and leaves the entries in place
+  - Voice server address: address and port of the VieNeu-TTS server (default `http://127.0.0.1:8765`), saved to the hook's `config.json` and used by both the app and the hook. Plain `http` works for local network addresses; use `https` for others. **Test** checks the typed address before you save it
   - Stop when another session reads: the newest message wins across all profiles, and the session being read stops. Off by default: sessions in one profile queue up, and different profiles can talk at once
+  - TTS server (VieNeu): starts or stops the local VieNeu-TTS server, with a checkbox to also load speech-to-text (Whisper turbo). Needs [uv](https://docs.astral.sh/uv/), which downloads and runs the current server script from its gist. The server uses the port of the voice server address when that is on this Mac, otherwise 8765, and stops when Claude Instances quits. A server started elsewhere is detected but left alone. **Show Log** opens a window that follows the server's log (`~/Library/Logs/ClaudeInstances/tts-server.log`)
   - Path to Claude.app (default `/Applications/Claude.app`)
   - Hide Claude's menu bar icon: sets Claude Desktop's own `menuBarEnabled` preference in each profile's `claude_desktop_config.json`; takes effect the next time that instance starts
 
@@ -69,7 +71,10 @@ Sources/ClaudeInstances/
   Profiles.swift        profile model and store, launching, running-instance detection
   AccountReader.swift   reads the signed-in account from a Claude data folder
   ReplyReaderHook.swift checks, adds and switches the reply reading hook
-  VoiceStore.swift      reading voice of each profile (doc-tra-loi hook)
+  VoiceStore.swift      reading voice of each profile (reply-reader hook)
+  TTSServer.swift       starts, stops and watches the local VieNeu-TTS server
+  TTSServerButton.swift start/stop button shared by the main and settings windows
+  TTSLogView.swift      live log window of the TTS server
   AppSettings.swift     user settings and launch at login (SMAppService)
   Localization.swift    strings for all 6 languages
   MainView.swift        profile list, editor and delete confirmation

@@ -1,13 +1,14 @@
 import Foundation
 
-/// Hook doc-tra-loi trong `~/.claude`: ba mục trong settings.json và các file cờ của doc.py (TAT: tắt đọc, NHUONG: dừng khi phiên khác đọc).
+/// Hook reply-reader trong `~/.claude`: ba mục trong settings.json và các file cờ của reader.py (OFF: tắt đọc, YIELD: dừng khi phiên khác đọc).
 enum ReplyReaderHook {
-    enum Failure: Error { case scriptMissing, settingsUnreadable }
+    enum Failure: Error { case scriptMissing, settingsUnreadable, invalidServer, serverNotReady }
 
-    static let folder = URL(fileURLWithPath: expandPath("~/.claude/hooks/doc-tra-loi"))
-    private static let script = folder.appendingPathComponent("doc.py")
-    private static let offFlag = folder.appendingPathComponent("TAT")
-    private static let yieldFlag = folder.appendingPathComponent("NHUONG")
+    static let folder = URL(fileURLWithPath: expandPath("~/.claude/hooks/reply-reader"))
+    private static let script = folder.appendingPathComponent("reader.py")
+    private static let offFlag = folder.appendingPathComponent("OFF")
+    private static let yieldFlag = folder.appendingPathComponent("YIELD")
+    private static let configFile = folder.appendingPathComponent("config.json")
     private static let settingsFile = URL(fileURLWithPath: expandPath("~/.claude/settings.json")).resolvingSymlinksInPath()
 
     private struct Entry {
@@ -16,7 +17,7 @@ enum ReplyReaderHook {
         var settingsValue: [String: Any] {
             var hook: [String: Any] = [
                 "type": "command",
-                "command": "/usr/bin/python3 \"$HOME/.claude/hooks/doc-tra-loi/doc.py\" \(action)",
+                "command": "/usr/bin/python3 \"$HOME/.claude/hooks/reply-reader/reader.py\" \(action)",
                 "timeout": timeout,
             ]
             if isAsync { hook["async"] = true }
@@ -26,15 +27,15 @@ enum ReplyReaderHook {
         func isInstalled(in groups: [[String: Any]]) -> Bool {
             groups.flatMap { $0["hooks"] as? [[String: Any]] ?? [] }.contains {
                 let command = $0["command"] as? String ?? ""
-                return command.contains("doc-tra-loi/doc.py") && command.hasSuffix(" \(action)")
+                return command.contains("reply-reader/reader.py") && command.hasSuffix(" \(action)")
             }
         }
     }
 
     private static let entries = [
-        Entry(event: "MessageDisplay", action: "hien", timeout: 10, isAsync: true),
-        Entry(event: "Stop", action: "xong", timeout: 10, isAsync: true),
-        Entry(event: "UserPromptSubmit", action: "ngat", timeout: 5, isAsync: false),
+        Entry(event: "MessageDisplay", action: "display", timeout: 10, isAsync: true),
+        Entry(event: "Stop", action: "finish", timeout: 10, isAsync: true),
+        Entry(event: "UserPromptSubmit", action: "interrupt", timeout: 5, isAsync: false),
     ]
 
     static func isEnabled() throws -> Bool {
@@ -60,6 +61,40 @@ enum ReplyReaderHook {
         try set(yieldFlag, to: yields)
     }
 
+    // MARK: Địa chỉ server giọng đọc
+
+    /// Phải khớp với DEFAULT_SERVER trong reader.py.
+    static let defaultServer = "http://127.0.0.1:8765"
+
+    static func server() throws -> String {
+        try readConfig()["server"] ?? defaultServer
+    }
+
+    static func setServer(_ address: String) throws {
+        let server = try normalizedServer(address)
+        let config = server == defaultServer ? [:] : ["server": server]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        try encoder.encode(config).write(to: configFile, options: .atomic)
+    }
+
+    /// "localhost:9000/" → "http://localhost:9000"
+    static func normalizedServer(_ address: String) throws -> String {
+        var text = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.contains("://") { text = "http://" + text }
+        while text.hasSuffix("/") { text.removeLast() }
+        guard let parts = URLComponents(string: text), ["http", "https"].contains(parts.scheme?.lowercased()),
+              let host = parts.host, !host.isEmpty, parts.port.map({ (1...65535).contains($0) }) ?? true,
+              parts.path.isEmpty, parts.query == nil, parts.fragment == nil, parts.user == nil,
+              let url = parts.url else { throw Failure.invalidServer }
+        return url.absoluteString
+    }
+
+    private static func readConfig() throws -> [String: String] {
+        guard FileManager.default.fileExists(atPath: configFile.path) else { return [:] }
+        return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: configFile))
+    }
+
     private static func set(_ flag: URL, to isOn: Bool) throws {
         if isOn {
             try Data().write(to: flag)
@@ -82,7 +117,7 @@ enum ReplyReaderHook {
         let output = try JSONSerialization.data(withJSONObject: settings,
                                                 options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         if FileManager.default.fileExists(atPath: settingsFile.path) {
-            try Data(contentsOf: settingsFile).write(to: folder.appendingPathComponent("settings-truoc-khi-gan-hook.json"), options: .atomic)
+            try Data(contentsOf: settingsFile).write(to: folder.appendingPathComponent("settings-before-hooks.json"), options: .atomic)
         }
         try output.write(to: settingsFile, options: .atomic)
     }
