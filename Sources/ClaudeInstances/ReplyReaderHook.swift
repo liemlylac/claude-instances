@@ -1,14 +1,36 @@
 import Foundation
 
-/// Hook reply-reader trong `~/.claude`: ba mục trong settings.json và các file cờ của reader.py (OFF: tắt đọc, YIELD: dừng khi phiên khác đọc).
+/// Tốc độ đọc chung và các profile vẫn đọc ở tốc độ gốc. Tên trường phải khớp với speed_of_profile() trong reader.py.
+struct ReadingSpeed: Codable, Equatable {
+    var enabled = true
+    var speed = 1.15
+    var normalSpeedProfiles: [String] = []
+
+    static let choices = [1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5]
+
+    func isFaster(for key: String) -> Bool { enabled && !normalSpeedProfiles.contains(key) }
+
+    func value(for key: String) -> Double { isFaster(for: key) ? speed : 1 }
+}
+
+/// Cách đọc khi nhiều phiên cùng trả lời. Tên trường và giá trị phải khớp với queue_setting() trong reader.py.
+struct ReadingQueue: Codable, Equatable {
+    enum WhenOthersSpeak: String, Codable, CaseIterable { case wait, stop, overlap }
+
+    var whenOthersSpeak = WhenOthersSpeak.wait
+    var announcesProfile = true
+}
+
+/// Hook reply-reader trong `~/.claude`: ba mục trong settings.json và file cờ OFF (tắt đọc) của reader.py.
 enum ReplyReaderHook {
     enum Failure: Error { case scriptMissing, settingsUnreadable, invalidServer, serverNotReady }
 
     static let folder = URL(fileURLWithPath: expandPath("~/.claude/hooks/reply-reader"))
     private static let script = folder.appendingPathComponent("reader.py")
     private static let offFlag = folder.appendingPathComponent("OFF")
-    private static let yieldFlag = folder.appendingPathComponent("YIELD")
     private static let configFile = folder.appendingPathComponent("config.json")
+    private static let queueFile = folder.appendingPathComponent("queue.json")
+    private static let speedFile = folder.appendingPathComponent("speed.json")
     private static let settingsFile = URL(fileURLWithPath: expandPath("~/.claude/settings.json")).resolvingSymlinksInPath()
 
     private struct Entry {
@@ -55,10 +77,30 @@ enum ReplyReaderHook {
         try set(offFlag, to: true)
     }
 
-    static var yieldsToOtherSessions: Bool { FileManager.default.fileExists(atPath: yieldFlag.path) }
+    // MARK: Hàng đợi
 
-    static func setYieldsToOtherSessions(_ yields: Bool) throws {
-        try set(yieldFlag, to: yields)
+    static func readingQueue() throws -> ReadingQueue {
+        guard FileManager.default.fileExists(atPath: queueFile.path) else { return ReadingQueue() }
+        return try JSONDecoder().decode(ReadingQueue.self, from: Data(contentsOf: queueFile))
+    }
+
+    static func setReadingQueue(_ queue: ReadingQueue) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(queue).write(to: queueFile, options: .atomic)
+    }
+
+    // MARK: Tốc độ đọc
+
+    static func readingSpeed() throws -> ReadingSpeed {
+        guard FileManager.default.fileExists(atPath: speedFile.path) else { return ReadingSpeed() }
+        return try JSONDecoder().decode(ReadingSpeed.self, from: Data(contentsOf: speedFile))
+    }
+
+    static func setReadingSpeed(_ speed: ReadingSpeed) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(speed).write(to: speedFile, options: .atomic)
     }
 
     // MARK: Địa chỉ server giọng đọc

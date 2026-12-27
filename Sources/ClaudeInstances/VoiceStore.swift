@@ -18,7 +18,8 @@ final class VoiceStore: NSObject, ObservableObject {
     @Published private(set) var available: [Voice] = []
     @Published private(set) var assigned: [String: String] = [:]
     @Published private(set) var isReadingEnabled = false
-    @Published private(set) var yieldsToOtherSessions = false
+    @Published private(set) var readingQueue = ReadingQueue()
+    @Published private(set) var readingSpeed = ReadingSpeed()
     @Published private(set) var isServerOnline = false
     @Published private(set) var server = ReplyReaderHook.defaultServer
     @Published private(set) var serverError: String?
@@ -82,15 +83,65 @@ final class VoiceStore: NSObject, ObservableObject {
         refresh(keepingError: true)
     }
 
-    func setYieldsToOtherSessions(_ yields: Bool) {
+    func setWhenOthersSpeak(_ choice: ReadingQueue.WhenOthersSpeak) {
+        updateQueue { $0.whenOthersSpeak = choice }
+    }
+
+    func setAnnouncesProfile(_ announces: Bool) {
+        updateQueue { $0.announcesProfile = announces }
+    }
+
+    private func updateQueue(_ change: (inout ReadingQueue) -> Void) {
+        var queue = readingQueue
+        change(&queue)
         do {
-            try ReplyReaderHook.setYieldsToOtherSessions(yields)
-            readingError = nil
+            try ReplyReaderHook.setReadingQueue(queue)
+            readingQueue = queue
         } catch {
-            NSLog("Reply reader hook: %@", String(describing: error))
-            readingError = describe(error)
+            report(error, as: .errQueueFile)
         }
-        yieldsToOtherSessions = ReplyReaderHook.yieldsToOtherSessions
+    }
+
+    private func loadQueue() {
+        do {
+            readingQueue = try ReplyReaderHook.readingQueue()
+        } catch {
+            report(error, as: .errQueueFile)
+        }
+    }
+
+    func setFasterReading(_ enabled: Bool) {
+        updateSpeed { $0.enabled = enabled }
+    }
+
+    func setSpeed(_ speed: Double) {
+        updateSpeed { $0.speed = speed }
+    }
+
+    func setFasterReading(_ faster: Bool, for key: String) {
+        updateSpeed {
+            $0.normalSpeedProfiles.removeAll { $0 == key }
+            if !faster { $0.normalSpeedProfiles.append(key) }
+        }
+    }
+
+    private func updateSpeed(_ change: (inout ReadingSpeed) -> Void) {
+        var speed = readingSpeed
+        change(&speed)
+        do {
+            try ReplyReaderHook.setReadingSpeed(speed)
+            readingSpeed = speed
+        } catch {
+            report(error, as: .errSpeedFile)
+        }
+    }
+
+    private func loadSpeed() {
+        do {
+            readingSpeed = try ReplyReaderHook.readingSpeed()
+        } catch {
+            report(error, as: .errSpeedFile)
+        }
     }
 
     func setServer(_ address: String) {
@@ -142,9 +193,10 @@ final class VoiceStore: NSObject, ObservableObject {
             isReadingEnabled = false
             readingError = describe(error)
         }
-        yieldsToOtherSessions = ReplyReaderHook.yieldsToOtherSessions
         guard isReadingEnabled else { return }
         loadServer()
+        loadSpeed()
+        loadQueue()
         do {
             assigned = try readFile()
         } catch {
@@ -220,8 +272,8 @@ final class VoiceStore: NSObject, ObservableObject {
         stopPreview()
         guard !isCurrent else { return }
 
-        // Câu nghe thử luôn là tiếng Việt vì VieNeu-TTS chỉ đọc tiếng Việt.
-        let text = "Bạn đang nghe thử nội dung phản hồi cho profile \"\(profileName)\""
+        // Có cả tiếng Anh vì mỗi giọng VieNeu-TTS đọc tiếng Anh rõ khác nhau.
+        let text = "Bạn đang nghe thử nội dung phản hồi cho profile \"\(profileName)\". Mình đã merge pull request, chạy unit test và deploy lên server."
         let voice = assigned[key] ?? defaultVoice
         preview = .loading(key)
         previewTask = Task {
@@ -230,6 +282,8 @@ final class VoiceStore: NSObject, ObservableObject {
                 try Task.checkCancellation()
                 let player = try AVAudioPlayer(data: audio)
                 player.delegate = self
+                player.enableRate = true
+                player.rate = Float(readingSpeed.value(for: key))
                 guard player.play() else { throw CocoaError(.fileReadCorruptFile) }
                 self.player = player
                 preview = .playing(key)

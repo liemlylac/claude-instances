@@ -42,12 +42,8 @@ struct SettingsView: View {
                     Text(tr(.readRepliesToggle))
                     Text(tr(.readRepliesNote))
                 }
-                if voices.isReadingEnabled {
-                    Toggle(isOn: Binding(get: { voices.yieldsToOtherSessions }, set: { voices.setYieldsToOtherSessions($0) })) {
-                        Text(tr(.readYield))
-                        Text(tr(.readYieldNote))
-                    }
-                }
+                if voices.isReadingEnabled { queueRows }
+                if voices.isReadingEnabled { speedRows }
                 if voices.isReadingEnabled { serverRow }
                 if let error = voices.readingError {
                     Text(error).font(.caption).foregroundStyle(.red)
@@ -96,6 +92,38 @@ struct SettingsView: View {
             .disabled(ttsServer.state != .stopped)
             if let error = ttsServer.error {
                 Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var queueRows: some View {
+        let queue = voices.readingQueue
+        Picker(selection: Binding(get: { queue.whenOthersSpeak }, set: { voices.setWhenOthersSpeak($0) })) {
+            Text(tr(.queueWait)).tag(ReadingQueue.WhenOthersSpeak.wait)
+            Text(tr(.queueStop)).tag(ReadingQueue.WhenOthersSpeak.stop)
+            Text(tr(.queueOverlap)).tag(ReadingQueue.WhenOthersSpeak.overlap)
+        } label: {
+            Text(tr(.whenOthersSpeak))
+        }
+        Toggle(isOn: Binding(get: { queue.announcesProfile }, set: { voices.setAnnouncesProfile($0) })) {
+            Text(tr(.announceProfile))
+            Text(tr(.announceProfileNote))
+        }
+    }
+
+    @ViewBuilder
+    private var speedRows: some View {
+        let speed = voices.readingSpeed
+        Toggle(isOn: Binding(get: { speed.enabled }, set: { voices.setFasterReading($0) })) {
+            Text(tr(.readFaster))
+            Text(tr(.readFasterNote))
+        }
+        if speed.enabled {
+            Picker(tr(.readSpeed), selection: Binding(get: { speed.speed }, set: { voices.setSpeed($0) })) {
+                ForEach(Set(ReadingSpeed.choices + [speed.speed]).sorted(), id: \.self) {
+                    Text("\($0.formatted())×").tag($0)
+                }
             }
         }
     }

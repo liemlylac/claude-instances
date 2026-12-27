@@ -185,6 +185,7 @@ struct ProfileRow: View {
                     HStack(spacing: 8) {
                         VoiceMenu(voiceKey: key, isDefault: profile.isDefault)
                         VoicePreviewButton(voiceKey: key, profileName: profile.name)
+                        if voices.readingSpeed.enabled { FasterReadingToggle(voiceKey: key) }
                     }
                 }
             }
@@ -251,6 +252,22 @@ struct VoiceMenu: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help(tr(.voice))
+    }
+}
+
+struct FasterReadingToggle: View {
+    @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var voices = VoiceStore.shared
+    let voiceKey: String
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { voices.readingSpeed.isFaster(for: voiceKey) },
+                             set: { voices.setFasterReading($0, for: voiceKey) })) {
+            Text(tr(.readFasterProfile, voices.readingSpeed.speed.formatted())).font(.caption)
+        }
+        .toggleStyle(.checkbox)
+        .controlSize(.small)
+        .fixedSize()
     }
 }
 
