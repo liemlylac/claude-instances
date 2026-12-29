@@ -21,7 +21,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BIN" "$OUT/Contents/MacOS/${EXE}"
 cp Resources/AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
-cp Resources/long-tieng-server.py "$OUT/Contents/Resources/long-tieng-server.py"
+cp Resources/tts-server.py "$OUT/Contents/Resources/tts-server.py"
 
 cat > "$OUT/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

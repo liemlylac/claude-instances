@@ -115,7 +115,7 @@ Sources/ClaudeInstances/
 scripts/make-icon.swift draws the app icon
 build-app.sh            builds and packages the .app
 chrome-extension/       reads web pages aloud through the TTS server
-Resources/long-tieng-server.py  VieNeu-TTS server, based on
+Resources/tts-server.py  VieNeu-TTS server, based on
                         https://gist.github.com/phuongdm1987/77b4ca6131ce62101f4e642dcba986e5 (revision 3577acd)
 ```
 

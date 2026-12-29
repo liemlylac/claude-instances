@@ -12,7 +12,7 @@ final class TTSServer: ObservableObject {
 
     static let logFile = URL(fileURLWithPath: expandPath("~/Library/Logs/ClaudeInstances/tts-server.log"))
 
-    private static let scriptName = "long-tieng-server.py"
+    private static let scriptName = "tts-server.py"
     private static let defaultPort = 8765
     // App mở từ Finder không có PATH của shell.
     private static let toolFolders = ["/opt/homebrew/bin", "/usr/local/bin", expandPath("~/.local/bin"), expandPath("~/.cargo/bin")]

@@ -18,7 +18,7 @@ Chỉ lắng nghe trên 127.0.0.1. Trong trình duyệt, chỉ nhận request t�
 Bản gốc: https://gist.github.com/phuongdm1987/77b4ca6131ce62101f4e642dcba986e5
 
 Chạy (cần uv: https://docs.astral.sh/uv/). uv tự cài Python và thư viện theo khối "script" ở đầu file:
-    uv run long-tieng-server.py [--port 8765] [--mode v3turbo|v3nano] [--stt turbo|small|base|none]
+    uv run tts-server.py [--port 8765] [--mode v3turbo|v3nano] [--stt turbo|small|base|none]
 Lưu ý: dùng "uv run <file>", KHÔNG dùng "uv run python <file>" (cách đó bỏ qua danh sách thư viện → lỗi No module named …).
 
 API:
@@ -59,7 +59,7 @@ except ImportError as _e:  # chạy bằng "python file.py" / "uv run python fil
         '(not "uv run python ..." or "python ..."). Install uv: https://docs.astral.sh/uv/getting-started/installation/'
     )
 
-log = logging.getLogger("long-tieng-companion")
+log = logging.getLogger("tts-server")
 
 HOST = "127.0.0.1"
 EXTENSION_SCHEME = "chrome-extension://"
