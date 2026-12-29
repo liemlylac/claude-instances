@@ -3,16 +3,23 @@ import Foundation
 struct SpokenSession: Equatable, Sendable {
     let profileID: UUID
     let title: String?
+    var isPaused = false
+    var isLoading = false   // đang chờ máy chủ giọng
 }
 
-/// Các phiên đang có tiếng, theo file mà reader.py ghi vào `reading/<ID phiên>`.
+/// Các phiên đang chờ giọng hoặc đang có tiếng, theo file mà reader.py ghi vào `reading/<ID phiên>`.
 @MainActor
 final class NowReading: ObservableObject {
     static let shared = NowReading()
 
     @Published private(set) var sessions: [String: SpokenSession] = [:]
 
-    private struct Report: Decodable { let profile: String }
+    private struct Report: Decodable {
+        let profile: String
+        // reader.py cũ chưa có hai trường này
+        let isPaused: Bool?
+        let isLoading: Bool?
+    }
 
     /// Mỗi cụm chỉ đọc vài giây rồi file được ghi lại, nên file cũ hơn là do trình đọc bị tắt ngang.
     private static let staleAfter: TimeInterval = 120
@@ -27,13 +34,28 @@ final class NowReading: ObservableObject {
         }
     }
 
-    func session(of profile: Profile) -> SpokenSession? {
-        sessions.values.first { $0.profileID == profile.id }
+    func session(of profile: Profile) -> (id: String, spoken: SpokenSession)? {
+        sessions.first { $0.value.profileID == profile.id }.map { ($0.key, $0.value) }
+    }
+
+    func setPaused(_ isPaused: Bool, session id: String) {
+        do {
+            try ReplyReaderHook.setPaused(isPaused, session: id)
+            sessions[id]?.isPaused = isPaused
+        } catch {
+            NSLog("Pause reading %@: %@", id, String(describing: error))
+            ProfileStore.shared.status = StatusMessage(key: .errPauseReading, args: [error.localizedDescription], isError: true)
+        }
     }
 
     private func refresh() {
         let reports = currentReports()
-        let kept = sessions.filter { reports[$0.key] != nil }
+        let kept = sessions.reduce(into: [String: SpokenSession]()) { kept, session in
+            guard let report = reports[session.key] else { return }
+            kept[session.key] = session.value
+            kept[session.key]?.isPaused = report.isPaused ?? false
+            kept[session.key]?.isLoading = report.isLoading ?? false
+        }
         if kept != sessions { sessions = kept }
 
         unknown.formIntersection(reports.keys)

@@ -99,6 +99,13 @@ enum ReplyReaderHook {
         try set(offFlag, to: true)
     }
 
+    /// Phải khớp với PAUSED trong reader.py; trình đọc tự xoá file khi đọc xong hoặc bị dừng.
+    static func setPaused(_ isPaused: Bool, session: String) throws {
+        let paused = folder.appendingPathComponent("paused")
+        try FileManager.default.createDirectory(at: paused, withIntermediateDirectories: true)
+        try set(paused.appendingPathComponent(session), to: isPaused)
+    }
+
     // MARK: Hàng đợi
 
     static func readingQueue() throws -> ReadingQueue {

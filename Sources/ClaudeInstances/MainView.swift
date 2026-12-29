@@ -176,13 +176,25 @@ struct ProfileRow: View {
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Capsule().fill(Color.accentColor.opacity(0.18)))
                     }
-                    if let spoken = nowReading.session(of: profile) {
-                        Label(spoken.title ?? tr(.readingNow), systemImage: "waveform")
+                    if let (sessionID, spoken) = nowReading.session(of: profile) {
+                        if spoken.isLoading {
+                            ProgressView().controlSize(.mini).help(tr(.loadingVoice))
+                        } else {
+                            let pauseTitle = tr(spoken.isPaused ? .resumeReading : .pauseReading)
+                            Button { nowReading.setPaused(!spoken.isPaused, session: sessionID) } label: {
+                                Label(pauseTitle, systemImage: spoken.isPaused ? "play.fill" : "pause.fill")
+                                    .labelStyle(.iconOnly)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(pauseTitle)
+                        }
+                        Label(spoken.title ?? tr(spoken.isLoading ? .loadingVoice : .readingNow),
+                              systemImage: spoken.isLoading ? "hourglass" : spoken.isPaused ? "pause.circle" : "waveform")
                             .font(.caption)
                             .foregroundStyle(Color.nowReading)
                             .lineLimit(1)
                             .truncationMode(.tail)
-                            .help(tr(.readingNow))
+                            .help(tr(spoken.isLoading ? .loadingVoice : spoken.isPaused ? .readingPaused : .readingNow))
                     }
                 }
                 Text([store.accounts[profile.id]?.email, profile.path].compactMap { $0 }.joined(separator: "  ·  "))
