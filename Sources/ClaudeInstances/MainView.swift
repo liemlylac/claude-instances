@@ -155,6 +155,7 @@ struct ProfileRow: View {
     @EnvironmentObject private var store: ProfileStore
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var voices = VoiceStore.shared
+    @ObservedObject private var nowReading = NowReading.shared
     let profile: Profile
     let onPlay: () -> Void
     let onDelete: () -> Void
@@ -175,6 +176,14 @@ struct ProfileRow: View {
                             .padding(.horizontal, 6).padding(.vertical, 1)
                             .background(Capsule().fill(Color.accentColor.opacity(0.18)))
                     }
+                    if let spoken = nowReading.session(of: profile) {
+                        Label(spoken.title ?? tr(.readingNow), systemImage: "waveform")
+                            .font(.caption)
+                            .foregroundStyle(Color.nowReading)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(tr(.readingNow))
+                    }
                 }
                 Text([store.accounts[profile.id]?.email, profile.path].compactMap { $0 }.joined(separator: "  ·  "))
                     .font(.system(.caption, design: .monospaced))
@@ -185,7 +194,7 @@ struct ProfileRow: View {
                     HStack(spacing: 8) {
                         VoiceMenu(voiceKey: key, isDefault: profile.isDefault)
                         VoicePreviewButton(voiceKey: key, profileName: profile.name)
-                        if voices.readingSpeed.enabled { FasterReadingToggle(voiceKey: key) }
+                        SpeedMenu(voiceKey: key)
                     }
                 }
             }
@@ -214,6 +223,14 @@ struct ProfileRow: View {
         }
         .padding(.vertical, 4)
     }
+}
+
+private extension Color {
+    static let nowReading = Color(nsColor: NSColor(name: nil) { appearance in
+        let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return isDark ? NSColor(srgbRed: 0.90, green: 0.73, blue: 0.24, alpha: 1)
+                      : NSColor(srgbRed: 0.60, green: 0.42, blue: 0, alpha: 1)
+    })
 }
 
 // MARK: - Voice
@@ -255,19 +272,36 @@ struct VoiceMenu: View {
     }
 }
 
-struct FasterReadingToggle: View {
+struct SpeedMenu: View {
     @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var voices = VoiceStore.shared
     let voiceKey: String
 
+    private var selection: Binding<Double?> {
+        Binding(get: { voices.readingSpeed.profileSpeeds[voiceKey] }, set: { voices.setSpeed($0, for: voiceKey) })
+    }
+
+    private var sameAsGlobal: String { tr(.speedSameAsGlobal, voices.readingSpeed.global.formatted()) }
+
+    private var choices: [Double] {
+        Set([ReadingSpeed.normal] + ReadingSpeed.choices + [selection.wrappedValue].compactMap { $0 }).sorted()
+    }
+
     var body: some View {
-        Toggle(isOn: Binding(get: { voices.readingSpeed.isFaster(for: voiceKey) },
-                             set: { voices.setFasterReading($0, for: voiceKey) })) {
-            Text(tr(.readFasterProfile, voices.readingSpeed.speed.formatted())).font(.caption)
+        Menu {
+            Picker(tr(.readSpeed), selection: selection) {
+                Text(sameAsGlobal).tag(Double?.none)
+                ForEach(choices, id: \.self) { Text("\($0.formatted())×").tag(Double?.some($0)) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Label(selection.wrappedValue.map { "\($0.formatted())×" } ?? sameAsGlobal, systemImage: "speedometer")
+                .font(.caption)
         }
-        .toggleStyle(.checkbox)
-        .controlSize(.small)
+        .menuStyle(.borderlessButton)
         .fixedSize()
+        .help(tr(.readSpeed))
     }
 }
 
@@ -287,6 +321,7 @@ struct VoicePreviewButton: View {
                 .font(.caption)
         }
         .buttonStyle(.borderless)
+        .fixedSize()
     }
 }
 

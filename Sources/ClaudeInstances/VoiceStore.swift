@@ -70,7 +70,8 @@ final class VoiceStore: NSObject, ObservableObject {
     func setReadingEnabled(_ enabled: Bool) {
         do {
             if enabled {
-                try ReplyReaderHook.enable()
+                let separated = ProfileStore.shared.profiles.compactMap(\.claudeCodeData).filter(\.isPrepared)
+                try ReplyReaderHook.enable(profileFolders: separated.map(\.folder))
             } else {
                 try ReplyReaderHook.disable()
                 stopPreview()
@@ -118,11 +119,9 @@ final class VoiceStore: NSObject, ObservableObject {
         updateSpeed { $0.speed = speed }
     }
 
-    func setFasterReading(_ faster: Bool, for key: String) {
-        updateSpeed {
-            $0.normalSpeedProfiles.removeAll { $0 == key }
-            if !faster { $0.normalSpeedProfiles.append(key) }
-        }
+    /// `speed` nil: bỏ tốc độ riêng, đọc theo tốc độ chung.
+    func setSpeed(_ speed: Double?, for key: String) {
+        updateSpeed { $0.profileSpeeds[key] = speed }
     }
 
     private func updateSpeed(_ change: (inout ReadingSpeed) -> Void) {

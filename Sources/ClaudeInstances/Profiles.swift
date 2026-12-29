@@ -33,6 +33,11 @@ struct Profile: Codable, Identifiable, Hashable {
 
     /// Thư mục dữ liệu Claude Desktop thực tế của profile (Default dùng thư mục gốc).
     var dataDir: String { isDefault ? expandPath(Paths.originalData) : expandPath(path) }
+
+    /// nil với Default, vì Default dùng thẳng `~/.claude`.
+    var claudeCodeData: ClaudeCodeData? {
+        isDefault ? nil : ClaudeCodeData(profileFolder: URL(fileURLWithPath: dataDir))
+    }
 }
 
 struct StatusMessage: Equatable {
@@ -245,6 +250,7 @@ final class ProfileStore: ObservableObject {
     }
 
     func launch(_ p: Profile) {
+        guard !isLaunching(p) else { return }
         refreshRunning()
         if let app = running[p.id], !app.isTerminated {
             app.activate()
@@ -284,7 +290,26 @@ final class ProfileStore: ObservableObject {
         launching.insert(p.id)
         status = StatusMessage(key: .statusLaunching, args: [p.name])
 
-        NSWorkspace.shared.openApplication(at: appURL, configuration: config) { app, error in
+        guard let data = p.claudeCodeData else {
+            open(p, at: appURL, configuration: config)
+            return
+        }
+        config.environment = [ClaudeCodeData.environmentKey: data.folder.path]
+        if !data.isPrepared { status = StatusMessage(key: .statusSeparating, args: [p.name]) }
+        Task {
+            do {
+                try await Task.detached(priority: .userInitiated) { try data.prepare() }.value
+                open(p, at: appURL, configuration: config)
+            } catch {
+                NSLog("Separate Claude Code data: %@", String(describing: error))
+                launching.remove(p.id)
+                status = StatusMessage(key: .errSeparate, args: [error.localizedDescription], isError: true)
+            }
+        }
+    }
+
+    private func open(_ p: Profile, at appURL: URL, configuration: NSWorkspace.OpenConfiguration) {
+        NSWorkspace.shared.openApplication(at: appURL, configuration: configuration) { app, error in
             DispatchQueue.main.async {
                 self.launching.remove(p.id)
                 if let error {

@@ -1,16 +1,34 @@
 import Foundation
 
-/// Tốc độ đọc chung và các profile vẫn đọc ở tốc độ gốc. Tên trường phải khớp với speed_of_profile() trong reader.py.
+/// Tốc độ đọc chung và tốc độ riêng của từng profile. Tên trường phải khớp với speed_of_profile() trong reader.py.
 struct ReadingSpeed: Codable, Equatable {
-    var enabled = true
-    var speed = 1.15
-    var normalSpeedProfiles: [String] = []
-
+    static let normal = 1.0
     static let choices = [1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5]
 
-    func isFaster(for key: String) -> Bool { enabled && !normalSpeedProfiles.contains(key) }
+    var enabled = true
+    var speed = 1.15
+    var profileSpeeds: [String: Double] = [:]
 
-    func value(for key: String) -> Double { isFaster(for: key) ? speed : 1 }
+    var global: Double { enabled ? speed : Self.normal }
+
+    func value(for key: String) -> Double { profileSpeeds[key] ?? global }
+}
+
+extension ReadingSpeed {
+    private enum OldKeys: String, CodingKey { case normalSpeedProfiles }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try values.decode(Bool.self, forKey: .enabled)
+        speed = try values.decode(Double.self, forKey: .speed)
+        if let own = try values.decodeIfPresent([String: Double].self, forKey: .profileSpeeds) {
+            profileSpeeds = own
+        } else {
+            let old = try decoder.container(keyedBy: OldKeys.self)
+                .decodeIfPresent([String].self, forKey: .normalSpeedProfiles) ?? []
+            profileSpeeds = Dictionary(old.map { ($0, Self.normal) }, uniquingKeysWith: { first, _ in first })
+        }
+    }
 }
 
 /// Cách đọc khi nhiều phiên cùng trả lời. Tên trường và giá trị phải khớp với queue_setting() trong reader.py.
@@ -31,7 +49,7 @@ enum ReplyReaderHook {
     private static let configFile = folder.appendingPathComponent("config.json")
     private static let queueFile = folder.appendingPathComponent("queue.json")
     private static let speedFile = folder.appendingPathComponent("speed.json")
-    private static let settingsFile = URL(fileURLWithPath: expandPath("~/.claude/settings.json")).resolvingSymlinksInPath()
+    private static let sharedSettings = settingsFile(in: ClaudeCodeData.sharedFolder)
 
     private struct Entry {
         let event: String, action: String, timeout: Int, isAsync: Bool
@@ -63,12 +81,16 @@ enum ReplyReaderHook {
     static func isEnabled() throws -> Bool {
         let fm = FileManager.default
         guard fm.fileExists(atPath: script.path), !fm.fileExists(atPath: offFlag.path) else { return false }
-        return try missingEntries(in: readSettings()).isEmpty
+        return try missingEntries(in: readSettings(sharedSettings)).isEmpty
     }
 
-    static func enable() throws {
+    /// `profileFolders`: thư mục Claude Code riêng của các profile đã tách khỏi `~/.claude`.
+    static func enable(profileFolders: [URL]) throws {
         guard FileManager.default.fileExists(atPath: script.path) else { throw Failure.scriptMissing }
-        try installMissingEntries()
+        try installMissingEntries(in: sharedSettings, backup: folder.appendingPathComponent("settings-before-hooks.json"))
+        for profile in profileFolders {
+            try installMissingEntries(in: settingsFile(in: profile), backup: profile.appendingPathComponent("settings-before-hooks.json"))
+        }
         try set(offFlag, to: false)
     }
 
@@ -145,8 +167,12 @@ enum ReplyReaderHook {
         }
     }
 
-    private static func installMissingEntries() throws {
-        var settings = try readSettings()
+    private static func settingsFile(in folder: URL) -> URL {
+        folder.appendingPathComponent("settings.json").resolvingSymlinksInPath()
+    }
+
+    private static func installMissingEntries(in settingsFile: URL, backup: URL) throws {
+        var settings = try readSettings(settingsFile)
         let missing = try missingEntries(in: settings)
         guard !missing.isEmpty else { return }
 
@@ -159,7 +185,7 @@ enum ReplyReaderHook {
         let output = try JSONSerialization.data(withJSONObject: settings,
                                                 options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
         if FileManager.default.fileExists(atPath: settingsFile.path) {
-            try Data(contentsOf: settingsFile).write(to: folder.appendingPathComponent("settings-before-hooks.json"), options: .atomic)
+            try Data(contentsOf: settingsFile).write(to: backup, options: .atomic)
         }
         try output.write(to: settingsFile, options: .atomic)
     }
@@ -174,7 +200,7 @@ enum ReplyReaderHook {
         }
     }
 
-    private static func readSettings() throws -> [String: Any] {
+    private static func readSettings(_ settingsFile: URL) throws -> [String: Any] {
         guard FileManager.default.fileExists(atPath: settingsFile.path) else { return [:] }
         let data = try Data(contentsOf: settingsFile)
         guard let settings = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
