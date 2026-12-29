@@ -49,6 +49,7 @@ enum ReplyReaderHook {
     private static let configFile = folder.appendingPathComponent("config.json")
     private static let queueFile = folder.appendingPathComponent("queue.json")
     private static let speedFile = folder.appendingPathComponent("speed.json")
+    private static let termsFile = folder.appendingPathComponent("terms.json")
     private static let sharedSettings = settingsFile(in: ClaudeCodeData.sharedFolder)
 
     private struct Entry {
@@ -130,6 +131,52 @@ enum ReplyReaderHook {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(speed).write(to: speedFile, options: .atomic)
+    }
+
+    // MARK: Bảng phiên âm và quy tắc đọc
+
+    static func termsContent() throws -> Data? {
+        guard FileManager.default.fileExists(atPath: termsFile.path) else { return nil }
+        return try Data(contentsOf: termsFile)
+    }
+
+    static func terms(from content: Data?) throws -> [String: Any] {
+        guard let content else { return [:] }
+        guard let terms = try JSONSerialization.jsonObject(with: content) as? [String: Any] else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return terms
+    }
+
+    static func setTerms(_ terms: [String: Any]) throws -> Data {
+        let content = try JSONSerialization.data(withJSONObject: terms,
+                                                 options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try content.write(to: termsFile, options: .atomic)
+        return content
+    }
+
+    /// Các đoạn sẽ gửi cho máy chủ giọng, sau khi reader.py áp dụng mọi quy tắc đọc.
+    static func spelled(_ text: String) async throws -> [String] {
+        try await Task.detached {
+            let reader = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+            reader.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            reader.arguments = [script.path, "spell"]
+            reader.environment = ProcessInfo.processInfo.environment.merging(["PYTHONUTF8": "1"]) { $1 }
+            reader.standardInput = input
+            reader.standardOutput = output
+            reader.standardError = errors
+            try reader.run()
+            try input.fileHandleForWriting.write(contentsOf: Data(text.utf8))
+            try input.fileHandleForWriting.close()
+            let chunks = output.fileHandleForReading.readDataToEndOfFile()
+            let message = errors.fileHandleForReading.readDataToEndOfFile()
+            reader.waitUntilExit()
+            guard reader.terminationStatus == 0 else {
+                throw NSError(domain: "ReplyReader", code: Int(reader.terminationStatus),
+                              userInfo: [NSLocalizedDescriptionKey: String(decoding: message.suffix(300), as: UTF8.self)])
+            }
+            return try JSONDecoder().decode([String].self, from: chunks)
+        }.value
     }
 
     // MARK: Địa chỉ server giọng đọc

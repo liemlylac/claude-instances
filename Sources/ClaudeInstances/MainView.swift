@@ -41,10 +41,11 @@ struct MainView: View {
             .environmentObject(settings)
         }
         .sheet(item: $deleting) { profile in
-            DeleteConfirmView(profile: profile) {
-                store.delete(profile.id)
-                if selection.wrappedValue == profile.id { selection.wrappedValue = store.profiles.first?.id }
+            DeleteConfirmView(profile: profile) { trashesData in
+                if trashesData { store.deleteWithData(profile) } else { store.delete(profile.id) }
+                if selected == nil { selection.wrappedValue = store.profiles.first?.id }
             }
+            .environmentObject(store)
             .environmentObject(settings)
         }
     }
@@ -439,16 +440,19 @@ struct ProfileEditor: View {
 // MARK: - Delete confirmation
 
 struct DeleteConfirmView: View {
+    @EnvironmentObject private var store: ProfileStore
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
 
     let profile: Profile
-    let onConfirm: () -> Void
+    let onConfirm: (_ trashesData: Bool) -> Void
 
     @State private var typed = ""
+    @State private var wantsDataTrashed = false
     @State private var finalStep = false
 
     private var matches: Bool { typed.trimmingCharacters(in: .whitespacesAndNewlines) == profile.name }
+    private var trashesData: Bool { wantsDataTrashed && store.dataTrashing(of: profile) == .available }
 
     var body: some View {
         Group {
@@ -467,7 +471,7 @@ struct DeleteConfirmView: View {
                     .foregroundStyle(.orange)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr(.deleteTitle, profile.name)).font(.headline)
-                    Text(tr(.deleteMessage)).font(.callout).foregroundStyle(.secondary)
+                    Text(tr(trashesData ? .deleteMessageWithData : .deleteMessage)).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -475,6 +479,7 @@ struct DeleteConfirmView: View {
             TextField(profile.name, text: $typed)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { if matches { finalStep = true } }
+            trashOption
             HStack {
                 Spacer()
                 Button(tr(.cancel)) { dismiss() }
@@ -483,6 +488,23 @@ struct DeleteConfirmView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!matches)
             }
+        }
+    }
+
+    @ViewBuilder private var trashOption: some View {
+        switch store.dataTrashing(of: profile) {
+        case .nothingToTrash: EmptyView()
+        case .available: trashToggle(note: tr(.trashDataNote, profile.path))
+        case .profileRunning: trashToggle(note: tr(.trashDataRunning)).disabled(true)
+        case .folderNotSafe: trashToggle(note: tr(.trashDataNotSafe)).disabled(true)
+        }
+    }
+
+    private func trashToggle(note: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(tr(.trashData), isOn: $wantsDataTrashed)
+            Text(note).font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -495,7 +517,7 @@ struct DeleteConfirmView: View {
                     .foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr(.deleteFinalTitle, profile.name)).font(.headline)
-                    Text(tr(.deleteFinalMessage)).font(.callout).foregroundStyle(.secondary)
+                    Text(tr(trashesData ? .deleteFinalMessageWithData : .deleteFinalMessage)).font(.callout).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -509,7 +531,7 @@ struct DeleteConfirmView: View {
                 .keyboardShortcut(.cancelAction)
 
                 Button(role: .destructive) {
-                    onConfirm()
+                    onConfirm(trashesData)
                     dismiss()
                 } label: {
                     Label(tr(.delete), systemImage: "trash").frame(minWidth: 70)

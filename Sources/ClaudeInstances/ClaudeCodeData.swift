@@ -72,10 +72,20 @@ struct ClaudeCodeData {
 
     /// ID transcript của mọi phiên profile đang giữ, kể cả các ID cũ của cùng một phiên.
     private func sessionIDs() throws -> Set<String> {
+        let records = try Self.sessionRecords(in: profileFolder)
+        for file in records.unreadable {
+            NSLog("Unreadable session record, its conversation stays in %@: %@", source.path, file.path)
+        }
+        return records.ids
+    }
+
+    static func sessionRecords(in dataFolder: URL) throws -> (ids: Set<String>, unreadable: [URL]) {
+        let data = ClaudeCodeData(profileFolder: dataFolder)
         var ids: Set<String> = []
-        for file in try files(in: sessionRecords) where file.lastPathComponent.hasPrefix("local_") && file.pathExtension == "json" {
+        var unreadable: [URL] = []
+        for file in try data.files(in: data.sessionRecords) where file.lastPathComponent.hasPrefix("local_") && file.pathExtension == "json" {
             guard let record = try? JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any] else {
-                NSLog("Unreadable session record, its conversation stays in %@: %@", source.path, file.path)
+                unreadable.append(file)
                 continue
             }
             for (key, value) in record where key.lowercased().contains("clisessionid") {
@@ -83,7 +93,7 @@ struct ClaudeCodeData {
                 if let several = value as? [String] { ids.formUnion(several) }
             }
         }
-        return ids
+        return (ids, unreadable)
     }
 
     private func copySessions(_ ids: Set<String>, to target: URL) throws {

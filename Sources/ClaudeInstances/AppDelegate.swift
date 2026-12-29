@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         ttsServer.stop()
+        ReadingRulesStore.shared.flush()
         if isRestarting { relaunchAfterExit() }
     }
 
@@ -103,7 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if settingsWindow == nil {
             let root = SettingsView().environmentObject(settings)
             let w = NSWindow(contentViewController: NSHostingController(rootView: root))
-            w.styleMask = [.titled, .closable]
+            w.styleMask = [.titled, .closable, .resizable]
+            w.setContentSize(NSSize(width: 640, height: 720))
             w.isReleasedWhenClosed = false
             w.center()
             settingsWindow = w

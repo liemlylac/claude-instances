@@ -235,6 +235,55 @@ final class ProfileStore: ObservableObject {
         save()
     }
 
+    enum DataTrashing { case nothingToTrash, available, profileRunning, folderNotSafe }
+
+    func dataTrashing(of p: Profile) -> DataTrashing {
+        let cleanup = cleanup(of: p)
+        if p.isDefault || !cleanup.folderExists { return .nothingToTrash }
+        if isRunning(p) || isLaunching(p) { return .profileRunning }
+        return cleanup.isFolderSafeToTrash ? .available : .folderNotSafe
+    }
+
+    /// Profile chỉ rời danh sách khi thư mục của nó đã vào Thùng rác.
+    func deleteWithData(_ p: Profile) {
+        refreshRunning()
+        switch dataTrashing(of: p) {
+        case .available: break
+        case .nothingToTrash: return delete(p.id)
+        case .profileRunning: return status = StatusMessage(key: .trashDataRunning, isError: true)
+        case .folderNotSafe: return status = StatusMessage(key: .trashDataNotSafe, isError: true)
+        }
+
+        let cleanup = cleanup(of: p)
+        let leftovers = Result { try cleanup.leftoversOutsideFolder() }
+        do {
+            try cleanup.trashFolder()
+        } catch {
+            NSLog("Move profile to Trash: %@", String(describing: error))
+            status = StatusMessage(key: .errTrashFolder, args: [error.localizedDescription], isError: true)
+            return
+        }
+        delete(p.id)
+        do {
+            try cleanup.trash(leftovers.get())
+            if let key = cleanup.readerKey { try VoiceStore.shared.forget(key) }
+            status = StatusMessage(key: .statusDataTrashed, args: [p.name])
+        } catch {
+            NSLog("Clean up after profile: %@", String(describing: error))
+            status = StatusMessage(key: .errTrashLeftovers, args: [error.localizedDescription], isError: true)
+        }
+    }
+
+    private func cleanup(of p: Profile) -> ProfileCleanup {
+        let others = profiles.filter { $0.id != p.id }
+        let key = VoiceStore.shared.key(for: p)
+        let isKeyShared = others.contains { VoiceStore.shared.key(for: $0) == key }
+        return ProfileCleanup(profileFolder: URL(fileURLWithPath: p.dataDir),
+                              otherDataFolders: others.map { URL(fileURLWithPath: $0.dataDir) }
+                                  + [URL(fileURLWithPath: expandPath(Paths.originalData))],
+                              readerKey: isKeyShared ? nil : key)
+    }
+
     // MARK: Running
 
     func isRunning(_ p: Profile) -> Bool {

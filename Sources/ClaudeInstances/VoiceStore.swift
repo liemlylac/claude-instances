@@ -8,7 +8,7 @@ struct Voice: Decodable, Identifiable, Hashable {
 
 /// Giọng đọc của từng profile, dùng chung file `voices.json` với hook reply-reader.
 @MainActor
-final class VoiceStore: NSObject, ObservableObject {
+final class VoiceStore: ObservableObject {
     static let shared = VoiceStore()
 
     enum Preview: Equatable {
@@ -24,6 +24,7 @@ final class VoiceStore: NSObject, ObservableObject {
     @Published private(set) var server = ReplyReaderHook.defaultServer
     @Published private(set) var serverError: String?
     @Published private(set) var preview: Preview?
+    @Published private(set) var previewError: String?
     @Published private(set) var readingError: String?
 
     var canChooseVoice: Bool { isReadingEnabled && isServerOnline }
@@ -38,8 +39,7 @@ final class VoiceStore: NSObject, ObservableObject {
     private var previewTask: Task<Void, Never>?
     private var player: AVAudioPlayer?
 
-    private override init() {
-        super.init()
+    private init() {
         observer = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
@@ -220,6 +220,15 @@ final class VoiceStore: NSObject, ObservableObject {
         }
     }
 
+    /// Bỏ giọng và tốc độ riêng của một profile đã xoá.
+    func forget(_ key: String) throws {
+        if try readFile()[key] != nil { assign(nil, to: key) }
+        var speed = try ReplyReaderHook.readingSpeed()
+        guard speed.profileSpeeds.removeValue(forKey: key) != nil else { return }
+        try ReplyReaderHook.setReadingSpeed(speed)
+        readingSpeed = speed
+    }
+
     private func readFile() throws -> [String: String] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
         return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))
@@ -267,31 +276,76 @@ final class VoiceStore: NSObject, ObservableObject {
     // MARK: Nghe thử
 
     func togglePreview(profileName: String, key: String) {
-        let isCurrent = preview == .loading(key) || preview == .playing(key)
+        let isCurrent = isPreviewing(key)
         stopPreview()
         guard !isCurrent else { return }
 
         // Có cả tiếng Anh vì mỗi giọng VieNeu-TTS đọc tiếng Anh rõ khác nhau.
         let text = "Bạn đang nghe thử nội dung phản hồi cho profile \"\(profileName)\". Mình đã merge pull request, chạy unit test và deploy lên server."
         let voice = assigned[key] ?? defaultVoice
+        startPreview(key: key, voice: voice, rate: readingSpeed.value(for: key)) { [text] }
+    }
+
+    /// Đặt từ trong câu dẫn vì giọng đọc hay sai khi chỉ có một từ.
+    func togglePreview(of entry: Pronunciation, voice: String?) {
+        let key = Self.previewKey(entry.id)
+        let isCurrent = isPreviewing(key)
+        stopPreview()
+        guard !isCurrent else { return }
+        startPreview(key: key, voice: voice ?? defaultVoice, rate: readingSpeed.global) { ["Từ này đọc là: \(entry.markup)."] }
+    }
+
+    func toggleParagraphPreview(_ text: String, voice: String?) {
+        let isCurrent = isPreviewing(Self.paragraphKey)
+        stopPreview()
+        guard !isCurrent else { return }
+        ReadingRulesStore.shared.flush()
+        startPreview(key: Self.paragraphKey, voice: voice ?? defaultVoice, rate: readingSpeed.global) {
+            try await ReplyReaderHook.spelled(text)
+        }
+    }
+
+    static let paragraphKey = "/paragraph"
+    static func previewKey(_ id: Pronunciation.ID) -> String { "/word/\(id)" }
+
+    private func isPreviewing(_ key: String) -> Bool { preview == .loading(key) || preview == .playing(key) }
+
+    private func startPreview(key: String, voice: String?, rate: Double, texts: @escaping () async throws -> [String]) {
+        previewError = nil
         preview = .loading(key)
         previewTask = Task {
             do {
-                let audio = try await speech(text, voice: voice)
-                try Task.checkCancellation()
-                let player = try AVAudioPlayer(data: audio)
-                player.delegate = self
-                player.enableRate = true
-                player.rate = Float(readingSpeed.value(for: key))
-                guard player.play() else { throw CocoaError(.fileReadCorruptFile) }
-                self.player = player
-                preview = .playing(key)
+                let texts = try await texts()
+                var next = texts.first.map { fetchSpeech($0, voice: voice) }
+                for following in texts.dropFirst().map(Optional.some) + [nil] {
+                    guard let audio = try await next?.value else { break }
+                    try Task.checkCancellation()
+                    next = following.map { fetchSpeech($0, voice: voice) }
+                    try await play(audio, rate: rate, key: key)
+                }
+                preview = nil
             } catch {
                 guard !Task.isCancelled else { return }
                 preview = nil
+                previewError = tr(.errVoicePreview, error.localizedDescription)
                 report(error, as: .errVoicePreview)
             }
         }
+    }
+
+    private func fetchSpeech(_ text: String, voice: String?) -> Task<Data, Error> {
+        Task { try await speech(text, voice: voice) }
+    }
+
+    private func play(_ audio: Data, rate: Double, key: String) async throws {
+        let player = try AVAudioPlayer(data: audio)
+        player.enableRate = true
+        player.rate = Float(rate)
+        guard player.play() else { throw CocoaError(.fileReadCorruptFile) }
+        self.player = player
+        preview = .playing(key)
+        while player.isPlaying { try await Task.sleep(nanoseconds: 50_000_000) }
+        try Task.checkCancellation()
     }
 
     private func stopPreview() {
@@ -314,16 +368,5 @@ final class VoiceStore: NSObject, ObservableObject {
                           userInfo: [NSLocalizedDescriptionKey: String(decoding: data.prefix(200), as: UTF8.self)])
         }
         return data
-    }
-}
-
-extension VoiceStore: AVAudioPlayerDelegate {
-    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        let finished = ObjectIdentifier(player)
-        Task { @MainActor in
-            guard let current = self.player, ObjectIdentifier(current) == finished else { return }
-            self.player = nil
-            self.preview = nil
-        }
     }
 }
