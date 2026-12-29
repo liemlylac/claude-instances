@@ -25,6 +25,11 @@ API:
     GET  /health  → {"ok": true, "voices": [{"id": "...", "description": "..."}], "default": "...", "stt": {...}}
     POST /tts     {"text": "...", "voice": "Hải Đăng"} → audio/wav (24 kHz, PCM 16-bit, mono)
     POST /stt?lang=vi&prompt=...   body: audio/wav → {"text": "...", "language": "vi"}
+    POST /read         {"text": "<markdown>"} → đọc bằng bộ đọc reply-reader, theo mọi quy tắc đọc đang có
+    POST /read/pause, /read/resume, /read/stop
+    GET  /read/settings, POST /read/settings {"voice": "..." | null, "speed": 1.2 | null}
+                       giọng và tốc độ riêng cho trang web; null là theo giọng mặc định, tốc độ chung
+    GET  /read         → {"state": "idle|waiting|loading|playing|paused", "passage": "..."}
 """
 from __future__ import annotations
 
@@ -32,10 +37,16 @@ import argparse
 import io
 import json
 import logging
+import os
+import re
+import subprocess
 import sys
+import textwrap
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable
 from urllib.parse import parse_qs, urlsplit
 
 try:
@@ -55,8 +66,14 @@ EXTENSION_SCHEME = "chrome-extension://"
 
 PREFERRED_VOICE = "Hải Đăng"
 TTS_RATE = 24_000
-MAX_TTS_CHARS = 600
+MAX_TTS_CHARS = 1_200  # không tính thẻ <en>; model tự chia nhỏ đoạn dài
 MAX_TTS_BYTES = 16_000
+MIN_ENGLISH_WORDS, MOSTLY_ENGLISH = 4, 0.6
+MAX_ENGLISH_SPAN = 240  # model không chia nhỏ được bên trong một thẻ <en>
+
+READER_FOLDER = Path.home() / ".claude/hooks/reply-reader"
+MAX_READ_BYTES = 1_000_000
+MIN_SPEED, MAX_SPEED = 0.5, 2.0  # phải khớp với speed_of_profile() trong reader.py
 
 STT_MODELS = {
     "turbo": "mlx-community/whisper-large-v3-turbo",
@@ -66,6 +83,27 @@ STT_MODELS = {
 STT_RATE = 16_000
 MAX_STT_SECONDS = 60
 MAX_STT_BYTES = 2_000_000  # ~60 giây WAV 16 kHz mono
+
+
+# --- Câu tiếng Anh ----------------------------------------------------------
+
+
+def is_english_sentence(sentence: str) -> bool:
+    spans = re.findall(r"<en>(.*?)</en>", sentence)
+    english = sum(len(span.split()) for span in spans)
+    total = len(re.sub(r"</?en>", "", sentence).split())
+    has_accents = any(letter.isalpha() and not letter.isascii() for letter in re.sub(r"<en>.*?</en>", "", sentence))
+    return total >= MIN_ENGLISH_WORDS and english >= total * MOSTLY_ENGLISH and not has_accents
+
+
+def join_english(text: str) -> str:
+    """Bộ đọc bọc <en> từng từ một. Cả câu tiếng Anh như vậy thì model đọc lặp và sai chữ, nên bọc chung cả câu."""
+    sentences = re.split(r"(?<=[.!?…:;])(\s+)", text)
+    for index, sentence in enumerate(sentences):
+        if is_english_sentence(sentence):
+            pieces = textwrap.wrap(re.sub(r"</?en>", "", sentence), MAX_ENGLISH_SPAN, break_long_words=False)
+            sentences[index] = " ".join(f"<en>{piece}</en>" for piece in pieces)
+    return "".join(sentences)
 
 
 # --- Âm thanh ---------------------------------------------------------------
@@ -193,6 +231,126 @@ class Recognizer:
         return {"text": text, "language": detected}
 
 
+class PageReader:
+    """Đưa chữ của trang web vào bộ đọc reply-reader để dùng chung phiên âm, quy tắc đọc, hàng đợi, giọng và tốc độ."""
+
+    PROFILE = "web-page"  # khoá trong voices.json và speed.json; không có thì theo giọng mặc định và tốc độ chung
+    SESSION = "web-page"
+    START_SECONDS = 5
+    STALE_SECONDS = 120  # phải khớp với NowReading.staleAfter của app
+
+    def __init__(self, folder: Path = READER_FOLDER) -> None:
+        self._script = folder / "reader.py"
+        self._off_flag = folder / "OFF"
+        self._reports = folder / "reading"
+        self._voices_file = folder / "voices.json"
+        self._speed_file = folder / "speed.json"
+        self._settings_lock = threading.Lock()
+        self._waiting_until = 0.0
+
+    @property
+    def is_installed(self) -> bool:
+        return self._script.exists()
+
+    @property
+    def is_off(self) -> bool:
+        return self._off_flag.exists()
+
+    def read(self, markdown: str) -> None:
+        self._run("replay", {"session_id": self.SESSION, "text": markdown})
+        self._waiting_until = time.time() + self.START_SECONDS
+
+    def pause(self) -> None:
+        self._run("pause", {"session_id": self.SESSION})
+
+    def resume(self) -> None:
+        self._run("resume", {"session_id": self.SESSION})
+
+    def stop(self) -> None:
+        self._waiting_until = 0.0
+        self._run("interrupt", {})
+
+    def status(self) -> dict:
+        report = self._report()
+        if report:
+            self._waiting_until = 0.0
+            state = "paused" if report["isPaused"] else "loading" if report["isLoading"] else "playing"
+            return {"state": state, "passage": " ".join(passage["text"] for passage in report["passages"])}
+        if time.time() >= self._waiting_until:
+            return {"state": "idle", "passage": ""}
+        if self._is_another_session_read():
+            self._waiting_until = time.time() + self.START_SECONDS
+        return {"state": "waiting", "passage": ""}
+
+    def settings(self) -> dict:
+        voices, speed = self._voices(), self._speed()
+        return {
+            "voice": voices.get(self.PROFILE),
+            "defaultVoice": voices.get("default"),
+            "speed": speed["profileSpeeds"].get(self.PROFILE),
+            "defaultSpeed": speed["speed"] if speed["enabled"] else 1.0,
+        }
+
+    def change_settings(self, changes: dict) -> None:
+        with self._settings_lock:
+            if "voice" in changes:
+                voices = self._voices()
+                self._set_own(voices, changes["voice"])
+                self._write(self._voices_file, voices)
+            if "speed" in changes:
+                speed = self._speed()
+                self._set_own(speed["profileSpeeds"], changes["speed"])
+                self._write(self._speed_file, speed)
+
+    def _set_own(self, values: dict, value: str | float | None) -> None:
+        if value is None:
+            values.pop(self.PROFILE, None)
+        else:
+            values[self.PROFILE] = value
+
+    def _voices(self) -> dict:
+        return json.loads(self._voices_file.read_text(encoding="utf-8")) if self._voices_file.exists() else {}
+
+    def _speed(self) -> dict:
+        """Mặc định và trường cũ normalSpeedProfiles phải khớp với speed_of_profile() trong reader.py."""
+        saved = json.loads(self._speed_file.read_text(encoding="utf-8")) if self._speed_file.exists() else {}
+        own = dict.fromkeys(saved.get("normalSpeedProfiles", []), 1.0)
+        return {"enabled": True, "speed": 1.15, "profileSpeeds": own, **saved}
+
+    @staticmethod
+    def _write(file: Path, content: dict) -> None:
+        draft = file.with_suffix(".tmp")
+        draft.write_text(json.dumps(content, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+        draft.replace(file)
+
+    def _run(self, action: str, event: dict) -> None:
+        # reader.py lấy tên profile từ đường dẫn này; thiếu nó thì lệnh dừng sẽ dừng mọi profile.
+        profile = {"CLAUDE_CODE_EXECPATH": f"/.claude-instances/{self.PROFILE}/", "PYTHONUTF8": "1"}
+        subprocess.run(
+            ["/usr/bin/python3", str(self._script), action],
+            input=json.dumps(event).encode(), env={**os.environ, **profile},
+            check=True, capture_output=True, timeout=10,
+        )
+
+    def _report(self) -> dict | None:
+        file = self._reports / self.SESSION
+        try:
+            return json.loads(file.read_text(encoding="utf-8")) if self._is_fresh(file) else None
+        except FileNotFoundError:  # bộ đọc vừa đọc xong và xoá file
+            return None
+
+    def _is_another_session_read(self) -> bool:
+        if not self._reports.exists():
+            return False
+        return any(self._is_fresh(file) for file in self._reports.iterdir() if not file.name.startswith("."))
+
+    def _is_fresh(self, file: Path) -> bool:
+        try:
+            return time.time() - file.stat().st_mtime < self.STALE_SECONDS
+        except FileNotFoundError:
+            return False
+
+
 # --- HTTP -------------------------------------------------------------------
 
 
@@ -206,6 +364,7 @@ class CompanionServer(ThreadingHTTPServer):
     def __init__(self, port: int, tts: Synthesizer, stt: Recognizer, allowed_origin: str | None) -> None:
         self.tts = tts
         self.stt = stt
+        self.page_reader = PageReader()
         self.allowed_origin = allowed_origin
         self.allowed_hosts = {f"{HOST}:{port}", f"localhost:{port}"}
         super().__init__((HOST, port), Handler)
@@ -228,10 +387,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self) -> None:
-        self._dispatch({"/health": self._health})
+        self._dispatch({"/health": self._health, "/read": self._read_status, "/read/settings": self._read_settings})
 
     def do_POST(self) -> None:
-        self._dispatch({"/tts": self._tts, "/stt": self._stt})
+        page_reader = self.server.page_reader
+        self._dispatch({
+            "/tts": self._tts,
+            "/stt": self._stt,
+            "/read": self._read,
+            "/read/settings": self._change_read_settings,
+            "/read/pause": lambda: self._control_reading(page_reader.pause),
+            "/read/resume": lambda: self._control_reading(page_reader.resume),
+            "/read/stop": lambda: self._control_reading(page_reader.stop),
+        })
 
     def _dispatch(self, routes: dict) -> None:
         try:
@@ -254,23 +422,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _tts(self) -> None:
         tts = self.server.tts
-        length = self._content_length()
-        if length > MAX_TTS_BYTES:
-            raise HTTPError(413, "request too large")
-        try:
-            request = json.loads(self.rfile.read(length) or b"{}")
-        except ValueError:
-            raise HTTPError(400, "bad request") from None
-        if not isinstance(request, dict):
-            raise HTTPError(400, "bad request")
+        request = self._json_body(MAX_TTS_BYTES)
         text = str(request.get("text", "")).strip()
         voice = str(request.get("voice") or tts.default_voice)
-        if not text or len(text) > MAX_TTS_CHARS:
+        if not text or len(re.sub(r"</?en>", "", text)) > MAX_TTS_CHARS:
             raise HTTPError(400, "text empty or too long")
         if not tts.has_voice(voice):
             raise HTTPError(400, f"unknown voice: {voice}")
         try:
-            wav = tts.speak(text, voice)
+            wav = tts.speak(join_english(text), voice)
         except Exception as e:  # noqa: BLE001 — trả lỗi cho client thay vì sập server
             log.exception("Speech synthesis failed")
             raise HTTPError(500, str(e)) from e
@@ -297,7 +457,55 @@ class Handler(BaseHTTPRequestHandler):
             raise HTTPError(500, str(e)) from e
         self._send_json(200, result)
 
+    def _read(self) -> None:
+        text = str(self._json_body(MAX_READ_BYTES).get("text", "")).strip()
+        if not text:
+            raise HTTPError(400, "text empty")
+        if self.server.page_reader.is_off:
+            raise HTTPError(409, "reading is turned off")
+        self._control_reading(lambda: self.server.page_reader.read(text))
+
+    def _read_status(self) -> None:
+        self._send_json(200, self.server.page_reader.status())
+
+    def _read_settings(self) -> None:
+        self._send_json(200, {**self.server.page_reader.settings(), "voices": self.server.tts.voices})
+
+    def _change_read_settings(self) -> None:
+        changes = self._json_body(MAX_TTS_BYTES)
+        voice, speed = changes.get("voice"), changes.get("speed")
+        if voice is not None and not (isinstance(voice, str) and voice and self.server.tts.has_voice(voice)):
+            raise HTTPError(400, "unknown voice")
+        if speed is not None and not (type(speed) in (int, float) and MIN_SPEED <= speed <= MAX_SPEED):
+            raise HTTPError(400, "invalid speed")
+        if not self.server.page_reader.is_installed:
+            raise HTTPError(501, "reply-reader is not installed")
+        self.server.page_reader.change_settings(changes)
+        self._read_settings()
+
+    def _control_reading(self, action: Callable[[], None]) -> None:
+        if not self.server.page_reader.is_installed:
+            raise HTTPError(501, "reply-reader is not installed")
+        try:
+            action()
+        except (OSError, subprocess.SubprocessError) as e:
+            log.exception("reply-reader failed: %s", getattr(e, "stderr", None))
+            raise HTTPError(500, "reply-reader failed") from e
+        self._read_status()
+
     # Đọc request, gửi trả lời
+
+    def _json_body(self, limit: int) -> dict:
+        length = self._content_length()
+        if length > limit:
+            raise HTTPError(413, "request too large")
+        try:
+            request = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            raise HTTPError(400, "bad request") from None
+        if not isinstance(request, dict):
+            raise HTTPError(400, "bad request")
+        return request
 
     def _is_allowed(self) -> bool:
         # Chặn DNS rebinding: trang web trỏ tên miền của nó về 127.0.0.1 thì Host sẽ khác.

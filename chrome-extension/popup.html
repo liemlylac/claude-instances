@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <p id="state" role="status"></p>
+  <p id="passage" hidden></p>
+  <div class="buttons">
+    <button id="read-page" class="primary" data-i18n="readPage"></button>
+    <button id="read-selection" data-i18n="readSelection"></button>
+  </div>
+  <div class="buttons" id="controls" hidden>
+    <button id="pause" data-i18n="pause"></button>
+    <button id="resume" data-i18n="resume"></button>
+    <button id="stop" data-i18n="stop"></button>
+  </div>
+  <p id="error" role="alert" hidden></p>
+  <label><span data-i18n="voice"></span> <select id="voice" disabled></select></label>
+  <p id="voice-hint" data-i18n="voiceHint" hidden></p>
+  <label><span data-i18n="speed"></span> <select id="speed" disabled></select></label>
+  <label><span data-i18n="port"></span> <input id="port" type="number" min="1" max="65535" required></label>
+</body>
+</html>

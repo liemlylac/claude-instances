@@ -77,6 +77,18 @@ To regenerate the icon (`Resources/AppIcon.icns`):
 swift scripts/make-icon.swift
 ```
 
+## Chrome extension
+
+`chrome-extension/` (**Page Reader**) reads web pages aloud with the same local voice server. It sends the text to the server's `/read`, which hands it to `reader.py`, so pronunciations, reading rules, tables, the queue and the speed work as they do for Claude's replies.
+
+To install, open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and pick the `chrome-extension` folder. The TTS server must be running from a build that has `/read`.
+
+- **Read this page** (toolbar popup, right-click menu, ⌥⇧R) reads the main content and skips menus, sidebars, footers, code blocks and lists of links.
+- **Read selection** (toolbar popup, right-click menu) reads only the selected text.
+- **Pause**, **Resume** and **Stop** are in the popup, with the sentences being read. ⌥⇧S also stops. Shortcuts can be changed in `chrome://extensions/shortcuts`.
+- A page follows the "When another session is being read" setting. With the default one, replies wait until the whole page is read or stopped.
+- **Voice** and **Speed** in the popup set the pages' own voice and speed; by default they follow the Default voice and the global speed. A new speed applies from the next passage, a new voice from the next reading. They are saved as `web-page` in the hook's `voices.json` and `speed.json`.
+
 ## Project layout
 
 ```
@@ -102,6 +114,7 @@ Sources/ClaudeInstances/
   ReadingRules.swift    pronunciations and reading rules (reply-reader hook)
 scripts/make-icon.swift draws the app icon
 build-app.sh            builds and packages the .app
+chrome-extension/       reads web pages aloud through the TTS server
 Resources/long-tieng-server.py  VieNeu-TTS server, based on
                         https://gist.github.com/phuongdm1987/77b4ca6131ce62101f4e642dcba986e5 (revision 3577acd)
 ```

@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; }
+[hidden] { display: none !important; }
+body { width: 280px; margin: 0; padding: 14px; font: 13px/1.45 system-ui, sans-serif; }
+p { margin: 0 0 10px; }
+#state { font-weight: 600; }
+#passage { max-height: 8.7em; overflow: auto; opacity: .75; }
+#error { color: light-dark(#b3261e, #ff8a80); }
+.buttons { display: flex; gap: 8px; margin-bottom: 10px; }
+button { flex: 1; padding: 7px 8px; font: inherit; border: 1px solid #8886; border-radius: 7px; background: #8882; color: inherit; cursor: pointer; }
+button:hover { background: #8884; }
+button:disabled { opacity: .5; cursor: default; }
+.primary { background: #b8532f; border-color: transparent; color: #fff; }
+.primary:hover { background: #a34826; }
+label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 12px; }
+label span { flex-shrink: 0; }
+select, input { box-sizing: border-box; width: 180px; padding: 3px 4px; font: inherit; }
+#voice-hint { margin: 4px 0 0; font-size: 11px; opacity: .7; text-align: right; }
+input:invalid { outline: 2px solid #b3261e; }
