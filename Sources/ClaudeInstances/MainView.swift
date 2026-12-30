@@ -201,9 +201,14 @@ struct ProfileRow: View {
                     HStack(spacing: 8) {
                         MuteButton(voiceKey: key)
                         if voices.isServerOnline {
-                            VoiceMenu(voiceKey: key, isDefault: profile.isDefault)
-                            VoicePreviewButton(voiceKey: key, profileName: profile.name)
-                            SpeedMenu(voiceKey: key)
+                            let isMuted = voices.mutedProfiles.contains(key)
+                            Group {
+                                VoiceMenu(voiceKey: key, isDefault: profile.isDefault)
+                                VoicePreviewButton(voiceKey: key, profileName: profile.name)
+                                SpeedMenu(voiceKey: key)
+                            }
+                            .grayscale(isMuted ? 1 : 0)
+                            .opacity(isMuted ? 0.45 : 1)
                         }
                     }
                 }
