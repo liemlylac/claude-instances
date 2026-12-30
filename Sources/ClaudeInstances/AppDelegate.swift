@@ -6,11 +6,9 @@ import Combine
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let store = ProfileStore.shared
     private let settings = AppSettings.shared
-    private let ttsServer = TTSServer.shared
 
     private var mainWindow: NSWindow?
     private var settingsWindow: NSWindow?
-    private var ttsLogWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var cancellables = Set<AnyCancellable>()
     private var isRestarting = false
@@ -37,8 +35,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        ttsServer.stop()
-        ReadingRulesStore.shared.flush()
         if isRestarting { relaunchAfterExit() }
     }
 
@@ -115,24 +111,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
-    @objc func showTTSLog() {
-        if ttsLogWindow == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 460),
-                             styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                             backing: .buffered, defer: false)
-            w.contentView = NSHostingView(rootView: TTSLogView().environmentObject(settings))
-            w.isReleasedWhenClosed = false
-            w.center()
-            w.setFrameAutosaveName("TTSLogWindow")
-            ttsLogWindow = w
-        }
-        updateWindowTitles()
-        NSApp.activate(ignoringOtherApps: true)
-        ttsLogWindow?.makeKeyAndOrderFront(nil)
-    }
-
     private func updateWindowTitles() {
-        ttsLogWindow?.title = tr(.ttsLogTitle)
         settingsWindow?.title = tr(.settings)
     }
 
@@ -189,41 +168,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
-        addTTSItems(to: menu)
-
-        menu.addItem(.separator())
         menu.addItem(withTitle: tr(.showWindow), action: #selector(showMain), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr(.settings) + "…", action: #selector(showSettings), keyEquivalent: ",").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: tr(.restartApp), action: #selector(restart), keyEquivalent: "").target = self
         menu.addItem(withTitle: tr(.quitApp), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
-
-    private func addTTSItems(to menu: NSMenu) {
-        // Mục không có action sẽ tự bị mờ.
-        let (title, action): (String, Selector?) = switch ttsServer.state {
-        case .stopped: (tr(.ttsStart), #selector(startTTS))
-        case .starting: (tr(.ttsStop) + " – " + tr(.ttsStarting), #selector(stopTTS))
-        case .running: (tr(.ttsStop), #selector(stopTTS))
-        case .runningElsewhere: (tr(.ttsStart) + " – " + tr(.ttsRunningElsewhere), nil)
-        case .stopping: (tr(.ttsStop) + " – " + tr(.ttsStopping), nil)
-        }
-        let server = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-        server.target = self
-        server.toolTip = ttsServer.error
-        server.image = NSImage(systemSymbolName: ttsServer.error == nil ? "speaker.wave.2" : "exclamationmark.triangle",
-                               accessibilityDescription: nil)
-
-        let stt = menu.addItem(withTitle: tr(.ttsLoadSTT),
-                               action: ttsServer.state == .stopped ? #selector(toggleLoadSTT) : nil, keyEquivalent: "")
-        stt.target = self
-        stt.state = settings.loadSTT ? .on : .off
-        stt.toolTip = tr(.ttsLoadSTTNote)
-    }
-
-    @objc private func startTTS() { ttsServer.start() }
-    @objc private func stopTTS() { ttsServer.stop() }
-    @objc private func toggleLoadSTT() { settings.loadSTT.toggle() }
 
     @objc private func launchFromMenu(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? UUID, let p = store.profile(id) else { return }

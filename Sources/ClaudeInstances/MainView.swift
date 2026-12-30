@@ -9,7 +9,6 @@ struct EditorTarget: Identifiable {
 struct MainView: View {
     @EnvironmentObject private var store: ProfileStore
     @EnvironmentObject private var settings: AppSettings
-    @ObservedObject private var ttsServer = TTSServer.shared
 
     @AppStorage("selectedProfile") private var selectedRaw = ""
     @State private var editor: EditorTarget?
@@ -57,8 +56,6 @@ struct MainView: View {
             AppIconView().frame(width: 32, height: 32)
             Text("Claude Instances").font(.title2.bold())
             Spacer()
-            if ttsServer.state == .starting { ProgressView().controlSize(.small) }
-            TTSServerButton()
             Button { editor = EditorTarget(profile: nil) } label: {
                 Label(tr(.newProfile), systemImage: "plus")
             }
@@ -117,9 +114,6 @@ struct MainView: View {
     private var footer: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                if let error = ttsServer.error {
-                    Text(error).foregroundStyle(.red)
-                }
                 if let s = store.status {
                     Text(tr(s.key, args: s.args))
                         .foregroundStyle(s.isError ? Color.red : Color.secondary)
@@ -203,11 +197,14 @@ struct ProfileRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if voices.canChooseVoice, let key = voices.key(for: profile) {
+                if voices.isReadingEnabled, let key = voices.key(for: profile) {
                     HStack(spacing: 8) {
-                        VoiceMenu(voiceKey: key, isDefault: profile.isDefault)
-                        VoicePreviewButton(voiceKey: key, profileName: profile.name)
-                        SpeedMenu(voiceKey: key)
+                        MuteButton(voiceKey: key)
+                        if voices.isServerOnline {
+                            VoiceMenu(voiceKey: key, isDefault: profile.isDefault)
+                            VoicePreviewButton(voiceKey: key, profileName: profile.name)
+                            SpeedMenu(voiceKey: key)
+                        }
                     }
                 }
             }
@@ -247,6 +244,24 @@ private extension Color {
 }
 
 // MARK: - Voice
+
+struct MuteButton: View {
+    @EnvironmentObject private var settings: AppSettings
+    @ObservedObject private var voices = VoiceStore.shared
+    let voiceKey: String
+
+    var body: some View {
+        let isMuted = voices.mutedProfiles.contains(voiceKey)
+        Button { voices.setMuted(!isMuted, for: voiceKey) } label: {
+            Label(tr(isMuted ? .unmuteProfile : .muteProfile), systemImage: isMuted ? "speaker.slash.fill" : "stop.circle")
+                .font(.caption)
+                .foregroundStyle(isMuted ? Color.orange : Color.accentColor)
+        }
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .help(tr(isMuted ? .unmuteProfileHelp : .muteProfileHelp))
+    }
+}
 
 struct VoiceMenu: View {
     @EnvironmentObject private var settings: AppSettings

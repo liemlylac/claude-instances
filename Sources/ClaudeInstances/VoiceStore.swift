@@ -20,14 +20,13 @@ final class VoiceStore: ObservableObject {
     @Published private(set) var isReadingEnabled = false
     @Published private(set) var readingQueue = ReadingQueue()
     @Published private(set) var readingSpeed = ReadingSpeed()
+    @Published private(set) var mutedProfiles: Set<String> = []
     @Published private(set) var isServerOnline = false
     @Published private(set) var server = ReplyReaderHook.defaultServer
     @Published private(set) var serverError: String?
     @Published private(set) var preview: Preview?
     @Published private(set) var previewError: String?
     @Published private(set) var readingError: String?
-
-    var canChooseVoice: Bool { isReadingEnabled && isServerOnline }
 
     // Phải khớp với DEFAULT_PROFILE và INSTANCE trong reader.py.
     private static let defaultKey = "default"
@@ -143,6 +142,23 @@ final class VoiceStore: ObservableObject {
         }
     }
 
+    func setMuted(_ isMuted: Bool, for key: String) {
+        do {
+            try ReplyReaderHook.setMuted(isMuted, profile: key)
+        } catch {
+            report(error, as: .errMuteProfile)
+        }
+        loadMutedProfiles()
+    }
+
+    private func loadMutedProfiles() {
+        do {
+            mutedProfiles = try ReplyReaderHook.mutedProfiles()
+        } catch {
+            report(error, as: .errMuteProfile)
+        }
+    }
+
     func setServer(_ address: String) {
         do {
             try ReplyReaderHook.setServer(address)
@@ -196,6 +212,7 @@ final class VoiceStore: ObservableObject {
         loadServer()
         loadSpeed()
         loadQueue()
+        loadMutedProfiles()
         do {
             assigned = try readFile()
         } catch {
@@ -220,9 +237,11 @@ final class VoiceStore: ObservableObject {
         }
     }
 
-    /// Bỏ giọng và tốc độ riêng của một profile đã xoá.
+    /// Bỏ giọng, tốc độ và công tắc đọc riêng của một profile đã xoá.
     func forget(_ key: String) throws {
         if try readFile()[key] != nil { assign(nil, to: key) }
+        try ReplyReaderHook.setMuted(false, profile: key)
+        mutedProfiles.remove(key)
         var speed = try ReplyReaderHook.readingSpeed()
         guard speed.profileSpeeds.removeValue(forKey: key) != nil else { return }
         try ReplyReaderHook.setReadingSpeed(speed)
@@ -285,28 +304,6 @@ final class VoiceStore: ObservableObject {
         let voice = assigned[key] ?? defaultVoice
         startPreview(key: key, voice: voice, rate: readingSpeed.value(for: key)) { [text] }
     }
-
-    /// Đặt từ trong câu dẫn vì giọng đọc hay sai khi chỉ có một từ.
-    func togglePreview(of entry: Pronunciation, voice: String?) {
-        let key = Self.previewKey(entry.id)
-        let isCurrent = isPreviewing(key)
-        stopPreview()
-        guard !isCurrent else { return }
-        startPreview(key: key, voice: voice ?? defaultVoice, rate: readingSpeed.global) { ["Từ này đọc là: \(entry.markup)."] }
-    }
-
-    func toggleParagraphPreview(_ text: String, voice: String?) {
-        let isCurrent = isPreviewing(Self.paragraphKey)
-        stopPreview()
-        guard !isCurrent else { return }
-        ReadingRulesStore.shared.flush()
-        startPreview(key: Self.paragraphKey, voice: voice ?? defaultVoice, rate: readingSpeed.global) {
-            try await ReplyReaderHook.spelled(text)
-        }
-    }
-
-    static let paragraphKey = "/paragraph"
-    static func previewKey(_ id: Pronunciation.ID) -> String { "/word/\(id)" }
 
     private func isPreviewing(_ key: String) -> Bool { preview == .loading(key) || preview == .playing(key) }
 

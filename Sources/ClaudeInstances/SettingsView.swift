@@ -7,7 +7,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             GeneralSettingsView().tabItem { Text(tr(.general)) }
-            AudioSettingsView().tabItem { Text(tr(.audio)) }
+            ReplyReadingView().tabItem { Text(tr(.audio)) }
         }
         .padding()
         .frame(minWidth: 620, idealWidth: 620, maxWidth: .infinity, minHeight: 480, idealHeight: 680, maxHeight: .infinity)

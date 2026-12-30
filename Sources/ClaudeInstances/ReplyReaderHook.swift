@@ -49,7 +49,6 @@ enum ReplyReaderHook {
     private static let configFile = folder.appendingPathComponent("config.json")
     private static let queueFile = folder.appendingPathComponent("queue.json")
     private static let speedFile = folder.appendingPathComponent("speed.json")
-    private static let termsFile = folder.appendingPathComponent("terms.json")
     private static let sharedSettings = settingsFile(in: ClaudeCodeData.sharedFolder)
 
     private struct Entry {
@@ -100,6 +99,32 @@ enum ReplyReaderHook {
         try set(offFlag, to: true)
     }
 
+    // MARK: Tắt đọc riêng từng profile
+
+    /// Phải khớp với LANES trong reader.py.
+    private static let lanes = folder.appendingPathComponent("lanes")
+
+    /// Phải khớp với PROFILE_OFF trong reader.py.
+    private static func offFlag(of key: String) -> URL {
+        lanes.appendingPathComponent(key).appendingPathComponent("OFF")
+    }
+
+    static func mutedProfiles() throws -> Set<String> {
+        guard FileManager.default.fileExists(atPath: lanes.path) else { return [] }
+        return Set(try FileManager.default.contentsOfDirectory(atPath: lanes.path)
+            .filter { FileManager.default.fileExists(atPath: offFlag(of: $0).path) })
+    }
+
+    static func setMuted(_ isMuted: Bool, profile key: String) throws {
+        let flag = offFlag(of: key)
+        guard isMuted else { return try set(flag, to: false) }
+        let lane = flag.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: lane, withIntermediateDirectories: true)
+        try set(flag, to: true)
+        // Giờ sửa của stopped-at làm trình đọc bỏ các tin đang đọc và đang chờ của profile này.
+        try Data().write(to: lane.appendingPathComponent("stopped-at"))
+    }
+
     /// Phải khớp với PAUSED trong reader.py; trình đọc tự xoá file khi đọc xong hoặc bị dừng.
     static func setPaused(_ isPaused: Bool, session: String) throws {
         let paused = folder.appendingPathComponent("paused")
@@ -131,52 +156,6 @@ enum ReplyReaderHook {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(speed).write(to: speedFile, options: .atomic)
-    }
-
-    // MARK: Bảng phiên âm và quy tắc đọc
-
-    static func termsContent() throws -> Data? {
-        guard FileManager.default.fileExists(atPath: termsFile.path) else { return nil }
-        return try Data(contentsOf: termsFile)
-    }
-
-    static func terms(from content: Data?) throws -> [String: Any] {
-        guard let content else { return [:] }
-        guard let terms = try JSONSerialization.jsonObject(with: content) as? [String: Any] else {
-            throw CocoaError(.fileReadCorruptFile)
-        }
-        return terms
-    }
-
-    static func setTerms(_ terms: [String: Any]) throws -> Data {
-        let content = try JSONSerialization.data(withJSONObject: terms,
-                                                 options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-        try content.write(to: termsFile, options: .atomic)
-        return content
-    }
-
-    /// Các đoạn sẽ gửi cho máy chủ giọng, sau khi reader.py áp dụng mọi quy tắc đọc.
-    static func spelled(_ text: String) async throws -> [String] {
-        try await Task.detached {
-            let reader = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
-            reader.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-            reader.arguments = [script.path, "spell"]
-            reader.environment = ProcessInfo.processInfo.environment.merging(["PYTHONUTF8": "1"]) { $1 }
-            reader.standardInput = input
-            reader.standardOutput = output
-            reader.standardError = errors
-            try reader.run()
-            try input.fileHandleForWriting.write(contentsOf: Data(text.utf8))
-            try input.fileHandleForWriting.close()
-            let chunks = output.fileHandleForReading.readDataToEndOfFile()
-            let message = errors.fileHandleForReading.readDataToEndOfFile()
-            reader.waitUntilExit()
-            guard reader.terminationStatus == 0 else {
-                throw NSError(domain: "ReplyReader", code: Int(reader.terminationStatus),
-                              userInfo: [NSLocalizedDescriptionKey: String(decoding: message.suffix(300), as: UTF8.self)])
-            }
-            return try JSONDecoder().decode([String].self, from: chunks)
-        }.value
     }
 
     // MARK: Địa chỉ server giọng đọc

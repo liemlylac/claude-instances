@@ -17,7 +17,6 @@ final class AppSettings: ObservableObject {
         }
     }
     @Published var startHidden: Bool { didSet { d.set(startHidden, forKey: "startHidden") } }
-    @Published var loadSTT: Bool { didSet { d.set(loadSTT, forKey: "loadSTT") } }
     @Published var claudeAppPath: String { didSet { d.set(claudeAppPath, forKey: "claudeAppPath") } }
 
     private init() {
@@ -26,7 +25,6 @@ final class AppSettings: ObservableObject {
         hideMenuBar = d.bool(forKey: "hideMenuBar")
         hideClaudeMenuBar = d.bool(forKey: "hideClaudeMenuBar")
         startHidden = d.bool(forKey: "startHidden")
-        loadSTT = d.bool(forKey: "loadSTT")
         claudeAppPath = d.string(forKey: "claudeAppPath") ?? Paths.claudeApp
     }
 

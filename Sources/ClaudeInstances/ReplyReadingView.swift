@@ -1,11 +1,9 @@
 import SwiftUI
 import AppKit
 
-/// Bật đọc phản hồi, hàng đợi, tốc độ và máy chủ giọng.
+/// Bật đọc phản hồi, hàng đợi, tốc độ và địa chỉ máy chủ giọng (app local-tts).
 struct ReplyReadingView: View {
-    @EnvironmentObject private var settings: AppSettings
     @ObservedObject private var voices = VoiceStore.shared
-    @ObservedObject private var ttsServer = TTSServer.shared
     @State private var serverDraft = ""
     @State private var serverTest: ServerTest?
 
@@ -31,30 +29,8 @@ struct ReplyReadingView: View {
                         .foregroundStyle(.orange)
                 }
             }
-
-            ttsSection
         }
         .formStyle(.grouped)
-    }
-
-    private var ttsSection: some View {
-        Section(tr(.ttsServer)) {
-            HStack {
-                Text(ttsServer.statusText)
-                Spacer()
-                if ttsServer.state == .starting { ProgressView().controlSize(.small) }
-                Button(tr(.showLog)) { NSApp.sendAction(#selector(AppDelegate.showTTSLog), to: nil, from: nil) }
-                TTSServerButton()
-            }
-            Toggle(isOn: $settings.loadSTT) {
-                Text(tr(.ttsLoadSTT))
-                Text(tr(.ttsLoadSTTNote))
-            }
-            .disabled(ttsServer.state != .stopped)
-            if let error = ttsServer.error {
-                Text(error).font(.caption).foregroundStyle(.red)
-            }
-        }
     }
 
     @ViewBuilder
