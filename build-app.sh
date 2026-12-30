@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build thành "Claude Instances.app" (chạy trên macOS, cần Xcode Command Line Tools)
+# Build thành "Claude Instances.app" (chạy trên macOS, cần Xcode Command Line Tools). Đặt SIGN_ID để ký bằng chứng chỉ khác.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -7,6 +7,8 @@ APP_NAME="Claude Instances"
 EXE="ClaudeInstances"
 BUNDLE_ID="local.liem.claudeinstances"
 OUT="build/${APP_NAME}.app"
+SIGN_ID="${SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Apple Development/ { print $2; exit }')}"
+[ -n "$SIGN_ID" ] || { echo "Không tìm thấy chứng chỉ Apple Development" >&2; exit 1; }
 
 # Icon: tạo lại nếu chưa có (swift scripts/make-icon.swift)
 [ -f Resources/AppIcon.icns ] || swift scripts/make-icon.swift
@@ -21,7 +23,6 @@ rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources"
 cp "$BIN" "$OUT/Contents/MacOS/${EXE}"
 cp Resources/AppIcon.icns "$OUT/Contents/Resources/AppIcon.icns"
-cp Resources/tts-server.py "$OUT/Contents/Resources/tts-server.py"
 
 cat > "$OUT/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,8 +44,8 @@ cat > "$OUT/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# ký ad-hoc để Gatekeeper cho chạy trên máy mình
-codesign --force --deep --sign - "$OUT"
+codesign --force --options runtime --sign "$SIGN_ID" "$OUT"
+codesign --verify --strict "$OUT"
 
 echo "✅ Xong: $OUT"
 echo "   Chạy: open \"$OUT\"   hoặc kéo vào /Applications"
