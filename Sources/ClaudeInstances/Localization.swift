@@ -41,6 +41,7 @@ enum L: String {
     case errVoicePreview, errReadScriptMissing, errReadSettings
     case testServer, testServerTesting, testServerOK, testServerFailed, errServerNotReady, errNotVoiceServer
     case audio
+    case shellInstall, shellInstallHelp, statusShellInstalled, errShellInstall
     case warnBothHidden, loginError, loginNeedsBundle
     case showWindow, restartApp, quitApp, hideApp, about
     case editMenu, undo, redo, cut, copy, paste, selectAll, windowMenu, minimize, close
@@ -62,6 +63,10 @@ func tr(_ key: L, args: [String]) -> String {
 
 private let strings: [Language: [L: String]] = [
     .en: [
+        .shellInstall: "Update CLI command",
+        .shellInstallHelp: "Adds or updates the claude --profile=<name> command in zsh (edits ~/.zshrc).",
+        .statusShellInstalled: "claude --profile is ready. Open a new terminal to use it.",
+        .errShellInstall: "Could not install the CLI command: %@",
         .audio: "Audio",
         .testServer: "Test",
         .testServerTesting: "Testing…",
@@ -141,6 +146,10 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "Select All", .windowMenu: "Window", .minimize: "Minimize", .close: "Close",
     ],
     .ja: [
+        .shellInstall: "CLIコマンドを更新",
+        .shellInstallHelp: "zsh の claude --profile=<name> コマンドを追加・更新します(~/.zshrc を編集)。",
+        .statusShellInstalled: "claude --profile を使えます。新しいターミナルを開いてください。",
+        .errShellInstall: "CLIコマンドをインストールできませんでした: %@",
         .audio: "オーディオ",
         .testServer: "テスト",
         .testServerTesting: "テスト中…",
@@ -220,6 +229,10 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "すべてを選択", .windowMenu: "ウインドウ", .minimize: "しまう", .close: "閉じる",
     ],
     .ko: [
+        .shellInstall: "CLI 명령 업데이트",
+        .shellInstallHelp: "zsh에 claude --profile=<name> 명령을 추가하거나 업데이트합니다(~/.zshrc 수정).",
+        .statusShellInstalled: "claude --profile을 사용할 수 있습니다. 새 터미널을 여세요.",
+        .errShellInstall: "CLI 명령을 설치할 수 없습니다: %@",
         .audio: "오디오",
         .testServer: "테스트",
         .testServerTesting: "테스트 중…",
@@ -299,6 +312,10 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "전체 선택", .windowMenu: "윈도우", .minimize: "최소화", .close: "닫기",
     ],
     .th: [
+        .shellInstall: "อัปเดตคำสั่ง CLI",
+        .shellInstallHelp: "เพิ่มหรืออัปเดตคำสั่ง claude --profile=<name> ใน zsh (แก้ไข ~/.zshrc)",
+        .statusShellInstalled: "ใช้ claude --profile ได้แล้ว เปิดเทอร์มินัลใหม่เพื่อใช้งาน",
+        .errShellInstall: "ติดตั้งคำสั่ง CLI ไม่สำเร็จ: %@",
         .audio: "เสียง",
         .testServer: "ทดสอบ",
         .testServerTesting: "กำลังทดสอบ…",
@@ -378,6 +395,10 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "เลือกทั้งหมด", .windowMenu: "หน้าต่าง", .minimize: "ย่อ", .close: "ปิด",
     ],
     .zh: [
+        .shellInstall: "更新 CLI 命令",
+        .shellInstallHelp: "在 zsh 中添加或更新 claude --profile=<name> 命令（会修改 ~/.zshrc）。",
+        .statusShellInstalled: "claude --profile 已可用。请打开新的终端。",
+        .errShellInstall: "无法安装 CLI 命令：%@",
         .audio: "音频",
         .testServer: "测试",
         .testServerTesting: "正在测试…",
@@ -457,6 +478,10 @@ private let strings: [Language: [L: String]] = [
         .selectAll: "全选", .windowMenu: "窗口", .minimize: "最小化", .close: "关闭",
     ],
     .vi: [
+        .shellInstall: "Cập nhật lệnh CLI",
+        .shellInstallHelp: "Thêm hoặc cập nhật lệnh claude --profile=<tên> cho zsh (sửa ~/.zshrc).",
+        .statusShellInstalled: "Đã cài claude --profile. Mở terminal mới để dùng.",
+        .errShellInstall: "Không cài được lệnh CLI: %@",
         .audio: "Âm thanh",
         .testServer: "Kiểm tra",
         .testServerTesting: "Đang kiểm tra…",

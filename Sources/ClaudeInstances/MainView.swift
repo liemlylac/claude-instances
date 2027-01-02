@@ -56,6 +56,13 @@ struct MainView: View {
             AppIconView().frame(width: 32, height: 32)
             Text("Claude Instances").font(.title2.bold())
             Spacer()
+            if store.shellCommandOutdated {
+                Button { store.installShellCommand() } label: {
+                    Label(tr(.shellInstall), systemImage: "arrow.down.circle")
+                }
+                .tint(.orange)
+                .help(tr(.shellInstallHelp))
+            }
             Button { editor = EditorTarget(profile: nil) } label: {
                 Label(tr(.newProfile), systemImage: "plus")
             }

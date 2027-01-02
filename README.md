@@ -29,6 +29,7 @@ Nothing in `~/.claude` is changed. After that the copies are independent: a sess
   - **Default**: `~/.claude` (opens Claude normally; cannot be edited or deleted)
   - **Personal**: `~/.claude-instances/personal`
 - **Play**: select a profile and press Play, double-click it, or use the row's Play button. A running instance is brought to the front instead.
+- **Claude Code CLI per profile**: press **Update CLI command** (shown when the command is missing or the profile list changed) to get `claude --profile=<name>` in zsh. The name is the profile name or its folder name, in any case, and `--profile` must be the first argument. The app writes `~/.claude-instances/cli.zsh` and adds one `source` line to `~/.zshrc`, keeping a copy of the old file. Open a new terminal afterwards. A profile must have been launched once from the app first.
 - **Live status**: running instances are found automatically by reading each Claude process's `--user-data-dir`, so a green dot shows even for instances started elsewhere.
 - **Signed-in account**: each profile shows the account it's signed in to, e.g. `Default (John)`, with the email underneath.
 - **Reading voice**: when reply reading is on and the voice server of local-tts answers, each profile has its own voice menu and a **Preview** button. The choice is saved to the hook's `voices.json` and applies from the next message. Profiles outside `~/.claude-instances` always use the Default voice.
@@ -87,6 +88,7 @@ Sources/ClaudeInstances/
   Profiles.swift        profile model and store, launching, running-instance detection
   ClaudeCodeData.swift  separate Claude Code data folder of each profile
   ProfileCleanup.swift  moves the data of a deleted profile to the Trash
+  ShellCommand.swift    installs the claude --profile command for zsh
   AccountReader.swift   reads the signed-in account from a Claude data folder
   ReplyReaderHook.swift checks, adds and switches the reply reading hook
   VoiceStore.swift      reading voice of each profile (reply-reader hook)

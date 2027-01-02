@@ -59,6 +59,7 @@ final class ProfileStore: ObservableObject {
     /// Tài khoản đang đăng nhập của từng profile (nil = chưa đăng nhập / không đọc được).
     @Published private(set) var accounts: [UUID: AccountInfo] = [:]
     private var accountTimer: Timer?
+    @Published private(set) var shellCommandOutdated = false
 
     private let storageKey = "profiles.v1"
     private var observers: [NSObjectProtocol] = []
@@ -81,9 +82,13 @@ final class ProfileStore: ObservableObject {
         refreshRunning()
 
         accountTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshAccounts() }
+            MainActor.assumeIsolated {
+                self?.refreshAccounts()
+                self?.refreshShellCommand()
+            }
         }
         refreshAccounts()
+        refreshShellCommand()
     }
 
     // MARK: Accounts
@@ -184,6 +189,37 @@ final class ProfileStore: ObservableObject {
         if let data = try? JSONEncoder().encode(profiles) {
             UserDefaults.standard.set(data, forKey: storageKey)
         }
+        refreshShellCommand()
+    }
+
+    // MARK: Lệnh claude --profile
+
+    private var shellTargets: [ShellCommand.Target] {
+        profiles.map {
+            ShellCommand.Target(name: $0.name,
+                                folderName: URL(fileURLWithPath: expandPath($0.path)).lastPathComponent,
+                                configDir: $0.claudeCodeData?.folder.path)
+        }
+    }
+
+    func refreshShellCommand() {
+        do {
+            shellCommandOutdated = try !ShellCommand().isUpToDate(shellTargets)
+        } catch {
+            NSLog("Check claude --profile command: %@", String(describing: error))
+            shellCommandOutdated = true
+        }
+    }
+
+    func installShellCommand() {
+        do {
+            try ShellCommand().install(shellTargets)
+            status = StatusMessage(key: .statusShellInstalled)
+        } catch {
+            NSLog("Install claude --profile command: %@", String(describing: error))
+            status = StatusMessage(key: .errShellInstall, args: [error.localizedDescription], isError: true)
+        }
+        refreshShellCommand()
     }
 
     func profile(_ id: UUID?) -> Profile? {
